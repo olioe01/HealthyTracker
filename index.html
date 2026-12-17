@@ -101,6 +101,33 @@
   .mobile-only { display: none; }
   @media (max-width: 600px) { .mobile-only { display: block; } .desk-only { display: none !important; } }
 
+  /* Kiegészítők gyorsgombjai */
+  .supp-toggle { text-transform: none; letter-spacing: 0; font-weight: 600; }
+  .supp-toggle[aria-expanded="true"] { border-color: var(--accent); }
+  .supp { margin: 0 0 10px; padding: 8px; border: 1px dashed var(--line); border-radius: 10px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { border-radius: 99px; padding: 5px 12px; min-height: 34px; font-size: 13px; user-select: none;
+    -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+  .chip.taken { border-color: var(--good); background: rgba(63, 191, 127, .14); }
+  .chip .cnt { color: var(--good); margin-left: 5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .chip.edit { background: transparent; color: var(--muted); border-style: dashed; }
+  .supp-hint { font-size: 12px; color: var(--muted); margin: 6px 2px 0; }
+  .supp-editor { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 8px; }
+  .se-row { background: var(--card2); border-radius: 8px; padding: 8px; }
+  .se-main { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .se-main input[data-f="nev"] { flex: 1 1 160px; min-width: 0; }
+  .se-main input[data-f="egyseg"] { width: 90px; }
+  .se-main input[data-f="alap"] { width: 64px; }
+  .se-main label { font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; }
+  .se-row details { margin-top: 6px; font-size: 13px; }
+  .se-row summary { cursor: pointer; color: var(--muted); }
+  .se-row textarea { min-height: 60px; margin-top: 4px; }
+  .toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 30; display: flex; gap: 12px;
+    align-items: center; background: #0b0d10; border: 1px solid var(--line); border-radius: 10px; padding: 8px 8px 8px 14px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.5); font-size: 14px; max-width: calc(100vw - 24px); }
+  .toast[hidden] { display: none; }
+  .toast button { min-height: 32px; padding: 4px 10px; color: var(--accent); font-weight: 600; white-space: nowrap; }
+
   /* Progress */
   .bars { display: grid; gap: 10px; }
   .bar-head { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
@@ -208,7 +235,12 @@
 
 <main>
   <section class="card wide">
-    <h2>Étkezés hozzáadása (JSON) <span class="muted" id="addTarget" style="text-transform:none;letter-spacing:0"></span></h2>
+    <h2>Étkezés hozzáadása (JSON) <span class="muted" id="addTarget" style="text-transform:none;letter-spacing:0"></span>
+      <span class="sp"></span><button type="button" class="small supp-toggle" id="suppToggle" aria-expanded="false" aria-controls="suppPanel">💊 Kiegészítők ▾</button></h2>
+    <div id="suppPanel" class="supp hidden">
+      <div class="chips" id="suppChips"></div>
+      <div id="suppEditor" class="supp-editor hidden"></div>
+    </div>
     <textarea id="jsonIn" placeholder='{"id":"2026-12-17-10","datum":"2026-12-17","ido":"18:00","nev":"...","kcal":0,"feherje_g":0, ...}  — egy objektum vagy tömb. Opcionális: "profil":"Név" (abba a profilba kerül), "hozzaadott_cukor_g", "ertekeles" (−3…+5), "nutriscore" (A–E).'></textarea>
     <div class="row" style="margin-top:8px">
       <button class="primary" id="addBtn">Hozzáadás</button>
@@ -329,6 +361,7 @@
   </section>
 </main>
 <div id="calTip" role="tooltip" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden><span id="toastMsg"></span><button type="button" id="toastUndo">Visszavonás</button></div>
 
 <script>
 (() => {
@@ -405,15 +438,36 @@ const SCORE_RANGE = { dg: '≥ +3', g: '+2', lg: '+1', y: '0', o: '−1', r: '�
 // Napi referenciaértékek felnőttekre, nemenként. Szám = ajánlott bevitel (min.);
 // { ref, ul } = ajánlott + tolerálható felső határ; { max } = ennél ne legyen több (pl. nátrium).
 const MICRO_REFS = {
-  m: { c_vit_mg: 110, d_vit_ug: 15, e_vit_mg: 14, k_vit_ug: 120, a_vit_ug: { ref: 800, ul: 3000 },
+  m: { c_vit_mg: { ref: 110, ul: 2000 }, d_vit_ug: { ref: 15, ul: 100 }, e_vit_mg: 14, k_vit_ug: 120, a_vit_ug: { ref: 800, ul: 3000 },
        b1_mg: 1.2, b2_mg: 1.4, b3_mg: 16, b5_mg: 5, b6_mg: 1.6, folat_ug: 400, b12_ug: 4, kolin_mg: 550,
-       kalcium_mg: 1000, foszfor_mg: 700, kalium_mg: 4000, magnezium_mg: 350, natrium_mg: { max: 2000 },
-       vas_mg: 8, cink_mg: 11, rez_mg: 0.9, mangan_mg: 2.3, szelen_ug: 55, jod_ug: 150 },
-  f: { c_vit_mg: 95, d_vit_ug: 15, e_vit_mg: 12, k_vit_ug: 90, a_vit_ug: { ref: 700, ul: 3000 },
+       kalcium_mg: 1000, foszfor_mg: 700, kalium_mg: 4000, magnezium_mg: { ref: 350, ul: 250, ulSupp: true }, natrium_mg: { max: 2000 },
+       vas_mg: { ref: 8, ul: 45 }, cink_mg: { ref: 11, ul: 25 }, rez_mg: 0.9, mangan_mg: 2.3, szelen_ug: { ref: 55, ul: 255 }, jod_ug: 150 },
+  f: { c_vit_mg: { ref: 95, ul: 2000 }, d_vit_ug: { ref: 15, ul: 100 }, e_vit_mg: 12, k_vit_ug: 90, a_vit_ug: { ref: 700, ul: 3000 },
        b1_mg: 1.1, b2_mg: 1.1, b3_mg: 13, b5_mg: 5, b6_mg: 1.4, folat_ug: 400, b12_ug: 4, kolin_mg: 425,
-       kalcium_mg: 1000, foszfor_mg: 700, kalium_mg: 4000, magnezium_mg: 300, natrium_mg: { max: 2000 },
-       vas_mg: 16, cink_mg: 8, rez_mg: 0.9, mangan_mg: 1.8, szelen_ug: 55, jod_ug: 150 },
+       kalcium_mg: 1000, foszfor_mg: 700, kalium_mg: 4000, magnezium_mg: { ref: 300, ul: 250, ulSupp: true }, natrium_mg: { max: 2000 },
+       vas_mg: { ref: 16, ul: 45 }, cink_mg: { ref: 8, ul: 25 }, rez_mg: 0.9, mangan_mg: 1.8, szelen_ug: { ref: 55, ul: 255 }, jod_ug: 150 },
 };
+// ulSupp: a felső határ csak a kiegészítőkből (kcal < kiegészítő-határ) származó mennyiségre vonatkozik.
+
+// Kiegészítők gyorsgombjai: értékek 1 adagegységre; "alap" = egy kattintás ennyi egységet ad hozzá.
+const SUPP_PRESETS = {
+  'c-vitamin': { id: 'c-vitamin', nev: 'C-vitamin 1000 mg', egyseg: 'tabletta', alap: 1, mikro: { c_vit_mg: 1000 } },
+  'omega3': { id: 'omega3', nev: 'Omega-3 D3+K2', egyseg: 'kapszula', alap: 1, kcal: 9, zsir_g: 1, telitett_g: 0.3,
+    mikro: { d_vit_ug: 50, k_vit_ug: 50, e_vit_mg: 12, epa_mg: 330, dha_mg: 220 } },
+  'cink': { id: 'cink', nev: 'Cink 15 mg', egyseg: 'tabletta', alap: 1, mikro: { cink_mg: 15 } },
+  'magnezium': { id: 'magnezium', nev: 'Magnézium', egyseg: 'kapszula', alap: 3, mikro: { magnezium_mg: 133.3 } },
+  'kreatin': { id: 'kreatin', nev: 'Kreatin 5 g', egyseg: 'adag', alap: 1, mikro: {} },
+  'whey': { id: 'whey', nev: 'Whey 1 scoop (32 g)', egyseg: 'scoop', alap: 1, kcal: 124, feherje_g: 23, zsir_g: 1.8, telitett_g: 0.8,
+    szenhidrat_g: 3.9, cukor_g: 3.1, hozzaadott_cukor_g: 1, rost_g: 0.6, so_g: 0.39,
+    mikro: { kalcium_mg: 130, foszfor_mg: 110, magnezium_mg: 25, kalium_mg: 180, natrium_mg: 156, vas_mg: 0.5, cink_mg: 0.4 } },
+  'szelen': { id: 'szelen', nev: 'Szelén 50 µg', egyseg: 'tabletta', alap: 1, mikro: { szelen_ug: 50 } },
+};
+// Előre feltöltött listák profilnév szerint (csak ha a profilnak még nincs kiegészítő-listája).
+const SUPP_DEFAULT_LISTS = {
+  oliver: ['c-vitamin', 'omega3', 'cink', 'magnezium', 'kreatin', 'whey'],
+  nelli: ['c-vitamin', 'omega3', 'szelen'],
+};
+const UI_KEY = 'kajanaplo_ui';   // eszközszintű UI-állapot (pl. kiegészítő panel nyitva)
 const MICRO_ALIAS = { b9_ug: 'folat_ug' };   // régi kulcs → új kulcs
 const MICRO_LABEL = {
   c_vit_mg: 'C-vitamin', d_vit_ug: 'D-vitamin', e_vit_mg: 'E-vitamin', k_vit_ug: 'K-vitamin',
@@ -596,6 +650,18 @@ function normalizeScore(r) {
   }
   return scoreRulesError(out) ? { ...DEFAULT_SCORE } : out;
 }
+function normalizeSupp(o) {
+  if (!o || typeof o !== 'object') return null;
+  const nev = String(o.nev ?? '').trim().slice(0, 60);
+  if (!nev) return null;
+  const s = { id: String(o.id || newId()), nev, egyseg: String(o.egyseg ?? '').trim().slice(0, 20) || 'adag' };
+  const alap = num(o.alap); s.alap = alap > 0 && alap <= 100 ? alap : 1;
+  for (const f of FIELDS) s[f.k] = Math.max(0, num(o[f.k]));
+  if (o.hozzaadott_cukor_g != null && o.hozzaadott_cukor_g !== '') s.hozzaadott_cukor_g = Math.max(0, num(o.hozzaadott_cukor_g));
+  s.mikro = {};
+  if (o.mikro && typeof o.mikro === 'object') for (const [k0, v] of Object.entries(o.mikro)) { const k = MICRO_ALIAS[k0] || k0; s.mikro[k] = num(v); }
+  return s;
+}
 function normalizeState(s) {
   s = s && typeof s === 'object' ? s : {};
   const st = {
@@ -608,6 +674,9 @@ function normalizeState(s) {
     scoreRules: normalizeScore(s.scoreRules),
     histView: s.histView === 'chart' ? 'chart' : 'cal',
   };
+  st.supplements = Array.isArray(s.supplements)
+    ? s.supplements.map(normalizeSupp).filter(Boolean)
+    : (SUPP_DEFAULT_LISTS[plain(st.profile.name).trim()] || []).map(k => normalizeSupp(SUPP_PRESETS[k]));
   return st;
 }
 // Az aktív (vagy megadott) profil mentése; a profillistában a nevet is szinkronban tartja.
@@ -638,6 +707,8 @@ function normalizeEntry(o) {
   if (isNum(o.ertekeles)) e.ertekeles = Math.max(-3, Math.min(5, num(o.ertekeles)));
   const ns = String(o.nutriscore ?? '').trim().toUpperCase();
   if (/^[A-E]$/.test(ns)) e.nutriscore = ns;
+  if (o.kieg != null && String(o.kieg).trim()) e.kieg = String(o.kieg).trim();   // melyik kiegészítő gyorsgombhoz tartozik
+  if (isNum(o.adag) && num(o.adag) > 0) e.adag = num(o.adag);                   // hány adagegység
   return e;
 }
 
@@ -729,7 +800,7 @@ function iconURL(name) {
   }
   return (iconCache[name] = c.toDataURL());
 }
-const plain = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function plain(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
 function kwMatch(txt, kw) {
   if (kw[0] === '/') return new RegExp(kw.slice(1)).test(txt);
   if (kw[0] === '^') { const k = kw.slice(1); return new RegExp('(^|[^a-z])' + k).test(txt); }
@@ -851,13 +922,14 @@ function renderAll() {
   renderProfileBar();
   renderProfileForm();
   renderWeight();
+  renderSuppChips();
   document.querySelectorAll('#rangeSeg button').forEach(b => b.classList.toggle('on', +b.dataset.n === range));
   if (selDate.slice(0, 7) !== lastSelMonth) { lastSelMonth = calMonth = selDate.slice(0, 7); }
   const list = dayEntries(selDate);
   const { t, m } = totals(list);
   renderMeals(list, t);
   renderSummary(t, list);
-  renderMicro(m);
+  renderMicro(m, suppMicros(list));
   renderGoalsForm();
   renderHistory();
 }
@@ -936,10 +1008,10 @@ function renderSummary(t, list) {
   $('summary').innerHTML = emptyCaloriesHTML(list, t.kcal) + FIELDS.map(f => barHTML(f.l, t[f.k], g[f.k], f.u, f.type)).join('');
 }
 
-function renderMicro(m) {
+function renderMicro(m, ms = {}) {
   const REF = microRef();
   const keys = [...Object.keys(REF), ...Object.keys(m).filter(k => !(k in REF)).sort()];
-  $('microNote').textContent = `Referenciaérték: felnőtt ${state.profile.sex === 'f' ? 'nő' : 'férfi'}. „max” = ennél ne legyen több; „UL” = tolerálható felső határ. Ahol nincs referencia, csak az összeg látszik.`;
+  $('microNote').textContent = `Referenciaérték: felnőtt ${state.profile.sex === 'f' ? 'nő' : 'férfi'}. „max” = ennél ne legyen több; „UL” = tolerálható felső határ (felette piros). A magnézium UL-je csak a kiegészítőkből (${fmt(state.scoreRules.minKcal, 0)} kcal alatti tételekből) számít. Ahol nincs referencia, csak az összeg látszik.`;
   $('micro').innerHTML = keys.map(k => {
     const v = m[k] || 0, u = unitOf(k), r = REF[k];
     if (r && typeof r === 'object' && r.max) {   // felső korlát (pl. nátrium)
@@ -954,12 +1026,14 @@ function renderMicro(m) {
     const ref = r && typeof r === 'object' ? r.ref : r, ul = r && typeof r === 'object' ? r.ul : null;
     if (ref) {
       const pct = (v / ref) * 100;
-      const overUl = ul && v > ul;
+      const ulBase = r.ulSupp ? (ms[k] || 0) : v;    // UL-hez viszonyított mennyiség
+      const overUl = ul && ulBase > ul;
       const cls = overUl ? 'over' : pct >= 100 ? 'done' : '';
+      const ulTxt = ul ? ` · UL ${fmt(ul, 0)}${r.ulSupp ? ` (kiegészítőből: ${fmt(ulBase, 0)})` : ''}` : '';
       return `<div>
-        <div class="bar-head"><span>${esc(microLabel(k))}</span><span class="val">${fmt(v, 2)} ${u} <span class="muted">/ ${fmt(ref, 2)} · ${fmt(pct, 0)}%${ul ? ` · UL ${fmt(ul, 0)}` : ''}</span></span></div>
-        <div class="bar"><i class="${cls}" style="width:${Math.min(100, pct)}%"></i></div>
-        ${overUl ? `<div class="rem over">felső határ (UL) felett: +${fmt(v - ul, 1)} ${u}</div>` : ''}
+        <div class="bar-head"><span>${esc(microLabel(k))}</span><span class="val">${fmt(v, 2)} ${u} <span class="muted">/ ${fmt(ref, 2)} · ${fmt(pct, 0)}%${ulTxt}</span></span></div>
+        <div class="bar"><i class="${cls}" style="width:${overUl ? 100 : Math.min(100, pct)}%"></i></div>
+        ${overUl ? `<div class="rem over">felső határ (UL) felett${r.ulSupp ? ' kiegészítőből' : ''}: +${fmt(ulBase - ul, 1)} ${u}</div>` : ''}
       </div>`;
     }
     return `<div><div class="bar-head"><span>${esc(microLabel(k))}</span><span class="val">${fmt(v, 2)} ${u} <span class="muted">(nincs ref.)</span></span></div></div>`;
@@ -1033,6 +1107,7 @@ function switchProfile(id) {
   if (!idx.profiles.some(p => p.id === id)) return;
   idx.active = id; saveIndex();
   state = loadProfile(id);
+  suppDraft = null; $('suppEditor').classList.add('hidden');
   hideTip();
   ['addMsg', 'goalsMsg', 'profileMsg', 'wMsg'].forEach(k => setMsg($(k), ''));
   renderAll();
@@ -1379,6 +1454,202 @@ function roundRect(c, x, y, w, h, r) {
   c.moveTo(x, y + h); c.lineTo(x, y + r); c.quadraticCurveTo(x, y, x + r, y);
   c.lineTo(x + w - r, y); c.quadraticCurveTo(x + w, y, x + w, y + r); c.lineTo(x + w, y + h);
   c.closePath(); c.fill();
+}
+
+/* ---------- Kiegészítők gyorsgombjai ---------- */
+let ui = (() => { try { return JSON.parse(localStorage.getItem(UI_KEY)) || {}; } catch (e) { return {}; } })();
+const saveUi = () => { try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) { /* nem kritikus */ } };
+let suppDraft = null;            // szerkesztés alatt álló lista (null = nincs szerkesztés)
+const suppOpenDetails = new Set();
+const isSuppEntry = e => e.kcal < state.scoreRules.minKcal;   // „kiegészítő” = ugyanaz a határ, mint a cut értékelésnél
+function suppMicros(list) {
+  const m = {};
+  for (const e of list) if (isSuppEntry(e)) for (const [k, v] of Object.entries(e.mikro || {})) m[k] = (m[k] || 0) + v;
+  return m;
+}
+const round2 = v => Math.round(v * 100) / 100;
+const suppEntryName = (s, qty) => (qty === 1 && s.alap === 1) ? s.nev : `${s.nev} (${fmt(qty, 2)} ${s.egyseg})`;
+// Mai bevétel kiegészítőnként: összes adagegység
+function suppTakenToday() {
+  const today = todayStr(), out = {};
+  for (const e of state.entries) if (e.datum === today && e.kieg) out[e.kieg] = (out[e.kieg] || 0) + (e.adag ?? 1);
+  return out;
+}
+function renderSuppChips() {
+  const open = !!ui.suppOpen;
+  const tg = $('suppToggle');
+  tg.textContent = `💊 Kiegészítők ${open ? '▴' : '▾'}`;
+  tg.setAttribute('aria-expanded', String(open));
+  $('suppPanel').classList.toggle('hidden', !open);
+  if (!open) return;
+  const taken = suppTakenToday();
+  const chips = state.supplements.map(s => {
+    const q = taken[s.id];
+    const done = q > 0;
+    const cnt = !done ? '' : (Math.abs(q / s.alap - Math.round(q / s.alap)) < 1e-9 ? `×${fmt(q / s.alap, 0)}` : `${fmt(q, 2)} ${esc(s.egyseg)}`);
+    const title = `Kattintás: +${fmt(s.alap, 2)} ${s.egyseg} (ma, most) · Hosszú nyomás / jobb klikk: mennyiség megadása` + (done ? ` · Ma már: ${fmt(q, 2)} ${s.egyseg}` : ' · Ma még nem');
+    return `<button type="button" class="chip${done ? ' taken' : ''}" data-sid="${esc(s.id)}" title="${esc(title)}">${done ? '✓ ' : ''}${esc(s.nev)}${s.alap !== 1 ? ` <span class="muted">${fmt(s.alap, 2)} ${esc(s.egyseg)}</span>` : ''}${done ? `<span class="cnt">${cnt}</span>` : ''}</button>`;
+  }).join('');
+  $('suppChips').innerHTML = chips + `<button type="button" class="chip edit" id="suppEditBtn">${suppDraft ? '✕ Szerkesztés bezárása' : '✎ Lista szerkesztése'}</button>` +
+    (state.supplements.length ? '' : `<div class="supp-hint" style="flex-basis:100%">Ennek a profilnak még nincs kiegészítője — a „Lista szerkesztése” gombbal adhatsz hozzá.</div>`);
+}
+
+function addSupplement(sid, qty) {
+  const s = state.supplements.find(x => x.id === sid); if (!s) return;
+  const now = new Date(), d = ymd(now);
+  const raw = {
+    id: `${d}-k-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`,
+    datum: d, ido: `${pad(now.getHours())}:${pad(now.getMinutes())}`,
+    nev: suppEntryName(s, qty), kieg: s.id, adag: qty, mikro: {},
+  };
+  for (const f of FIELDS) raw[f.k] = round2(s[f.k] * qty);
+  if (s.hozzaadott_cukor_g != null) raw.hozzaadott_cukor_g = round2(s.hozzaadott_cukor_g * qty);
+  for (const [k, v] of Object.entries(s.mikro)) raw.mikro[k] = round2(v * qty);
+  const e = normalizeEntry(raw);
+  state.entries.push(e);
+  save(); renderAll();
+  showToast(`✓ ${e.nev} — ma ${e.ido}${selDate !== d ? ' (a mai napra)' : ''}`, { pid: idx.active, eid: e.id });
+}
+
+let toastTimer = null, toastUndo = null;
+function showToast(text, undo) {
+  $('toastMsg').textContent = text;
+  toastUndo = undo || null;
+  $('toastUndo').hidden = !undo;
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, 5000);
+}
+function hideToast() { $('toast').hidden = true; toastUndo = null; clearTimeout(toastTimer); }
+$('toastUndo').onclick = () => {
+  const u = toastUndo; if (!u) return;
+  if (u.pid === idx.active) { state.entries = state.entries.filter(x => x.id !== u.eid); save(); }
+  else { const st = loadProfile(u.pid); st.entries = st.entries.filter(x => x.id !== u.eid); save(st, u.pid); }
+  hideToast(); renderAll();
+  showToast('Visszavonva.');
+};
+
+function askSupplementQty(sid) {
+  const s = state.supplements.find(x => x.id === sid); if (!s) return;
+  const ans = prompt(`${s.nev}\nMennyiség (${s.egyseg}) — alapadag: ${fmt(s.alap, 2)}`, String(s.alap));
+  if (ans == null) return;
+  const q = num(ans);
+  if (!(q > 0 && q <= 100)) { showToast('Érvénytelen mennyiség (0 < x ≤ 100).'); return; }
+  addSupplement(sid, q);
+}
+
+// Kattintás = alapadag; hosszú nyomás (érintés) vagy jobb klikk = mennyiség megadása.
+(() => {
+  const box = $('suppChips');
+  let lpTimer = null, lpFired = false;
+  const cancel = () => { clearTimeout(lpTimer); lpTimer = null; };
+  box.addEventListener('pointerdown', e => {
+    const c = e.target.closest('.chip[data-sid]'); lpFired = false; if (!c || e.pointerType === 'mouse') return;
+    lpTimer = setTimeout(() => { lpTimer = null; lpFired = true; askSupplementQty(c.dataset.sid); }, 550);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => box.addEventListener(ev, cancel));
+  box.addEventListener('contextmenu', e => {
+    const c = e.target.closest('.chip[data-sid]'); if (!c) return;
+    e.preventDefault();
+    if (lpFired) return;                       // az érintéses hosszú nyomás már kezelte
+    if (lpTimer) { cancel(); lpFired = true; }  // Android: a contextmenu megelőzi az időzítőt
+    askSupplementQty(c.dataset.sid);
+  });
+  box.addEventListener('click', e => {
+    if (e.target.closest('#suppEditBtn')) { suppDraft ? closeSuppEditor() : openSuppEditor(); return; }
+    const c = e.target.closest('.chip[data-sid]'); if (!c) return;
+    if (lpFired) { lpFired = false; return; }
+    const s = state.supplements.find(x => x.id === c.dataset.sid);
+    if (s) addSupplement(s.id, s.alap);
+  });
+})();
+$('suppToggle').onclick = () => { ui.suppOpen = !ui.suppOpen; saveUi(); renderSuppChips(); };
+
+/* Lista-szerkesztő */
+let draftKey = 0;
+function openSuppEditor() {
+  suppDraft = state.supplements.map(s => ({ ...clone(s), _k: ++draftKey, mikroText: JSON.stringify(s.mikro) }));
+  suppOpenDetails.clear();
+  renderSuppChips(); renderSuppEditor();
+}
+function closeSuppEditor() { suppDraft = null; $('suppEditor').classList.add('hidden'); $('suppEditor').innerHTML = ''; renderSuppChips(); }
+function renderSuppEditor() {
+  const ed = $('suppEditor');
+  ed.classList.remove('hidden');
+  const numIn = (i, k, v) => `<input type="number" inputmode="decimal" step="any" min="0" data-f="${k}" value="${v ?? ''}">`;
+  ed.innerHTML = suppDraft.map((s, i) => `
+    <div class="se-row" data-i="${i}">
+      <div class="se-main">
+        <button type="button" class="small" data-act="up" title="Feljebb" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button type="button" class="small" data-act="down" title="Lejjebb" ${i === suppDraft.length - 1 ? 'disabled' : ''}>↓</button>
+        <input type="text" data-f="nev" value="${esc(s.nev)}" placeholder="Név" maxlength="60" aria-label="Név">
+        <label>egység <input type="text" data-f="egyseg" value="${esc(s.egyseg)}" maxlength="20"></label>
+        <label>alapadag <input type="number" inputmode="decimal" step="any" min="0" data-f="alap" value="${s.alap}"></label>
+        <button type="button" class="del" data-act="del" title="Törlés">✕</button>
+      </div>
+      <details data-k="${s._k}" ${suppOpenDetails.has(s._k) ? 'open' : ''}>
+        <summary>Tápérték 1 ${esc(s.egyseg || 'egységre')} — kcal ${fmt(s.kcal || 0, 1)}, mikro: ${Object.keys(safeParse(s.mikroText) || {}).length} db</summary>
+        <div class="goals-grid" style="margin-top:6px">
+          ${FIELDS.map(f => `<label class="gf">${f.l} [${f.u}] ${numIn(i, f.k, s[f.k])}</label>`).join('')}
+          <label class="gf">Hozzáadott cukor [g] ${numIn(i, 'hozzaadott_cukor_g', s.hozzaadott_cukor_g)}</label>
+        </div>
+        <label class="gf" style="margin-top:6px">Mikro (JSON, 1 egységre), pl. {"magnezium_mg":133.3}
+          <textarea data-f="mikroText" spellcheck="false">${esc(s.mikroText)}</textarea></label>
+      </details>
+    </div>`).join('') + `
+    <div class="row">
+      <button type="button" id="seAdd">＋ Új kiegészítő</button>
+      <span class="sp" style="flex:1"></span>
+      <button type="button" id="seCancel">Mégse</button>
+      <button type="button" class="primary" id="seSave">Mentés</button>
+    </div>
+    <div class="msg" id="seMsg"></div>`;
+}
+function safeParse(t) { try { const v = JSON.parse(t); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch (e) { return null; } }
+function readSuppEditor() {
+  $('suppEditor').querySelectorAll('.se-row').forEach(row => {
+    const s = suppDraft[+row.dataset.i];
+    row.querySelectorAll('[data-f]').forEach(inp => { s[inp.dataset.f] = inp.value; });
+    const det = row.querySelector('details');
+    if (det.open) suppOpenDetails.add(s._k); else suppOpenDetails.delete(s._k);
+  });
+}
+$('suppEditor').addEventListener('click', e => {
+  if (!suppDraft) return;
+  const b = e.target.closest('button'); if (!b) return;
+  readSuppEditor();
+  const row = b.closest('.se-row'), i = row ? +row.dataset.i : -1;
+  if (b.dataset.act === 'up' && i > 0) [suppDraft[i - 1], suppDraft[i]] = [suppDraft[i], suppDraft[i - 1]];
+  else if (b.dataset.act === 'down' && i < suppDraft.length - 1) [suppDraft[i + 1], suppDraft[i]] = [suppDraft[i], suppDraft[i + 1]];
+  else if (b.dataset.act === 'del') {
+    if (!confirm(`Törlöd a listából: „${suppDraft[i].nev || 'névtelen'}”? (A már bevitt tételek megmaradnak.)`)) return;
+    suppDraft.splice(i, 1);
+  } else if (b.id === 'seAdd') {
+    const k = ++draftKey;
+    suppDraft.push({ id: newId(), nev: '', egyseg: 'kapszula', alap: 1, mikroText: '{}', _k: k });
+    suppOpenDetails.add(k);
+  } else if (b.id === 'seCancel') { closeSuppEditor(); return; }
+  else if (b.id === 'seSave') { saveSuppEditor(); return; }
+  else return;
+  renderSuppEditor();
+});
+function saveSuppEditor() {
+  readSuppEditor();
+  const out = [];
+  for (const [i, s] of suppDraft.entries()) {
+    const label = `${i + 1}. sor${s.nev ? ` („${s.nev}”)` : ''}`;
+    if (!String(s.nev).trim()) return setMsg($('seMsg'), `${label}: add meg a nevet.`, 'err');
+    if (!(num(s.alap) > 0)) return setMsg($('seMsg'), `${label}: az alapadag legyen 0-nál nagyobb.`, 'err');
+    const mk = safeParse(String(s.mikroText || '{}').trim() || '{}');
+    if (!mk) return setMsg($('seMsg'), `${label}: a mikro mező nem érvényes JSON objektum.`, 'err');
+    const badK = Object.entries(mk).find(([, v]) => !Number.isFinite(Number(v)));
+    if (badK) return setMsg($('seMsg'), `${label}: a mikro „${badK[0]}” értéke nem szám.`, 'err');
+    out.push(normalizeSupp({ ...s, mikro: mk }));
+  }
+  state.supplements = out;
+  save();
+  closeSuppEditor();
+  showToast('Kiegészítő-lista elmentve.');
 }
 
 /* ---------- Export / Import ---------- */
