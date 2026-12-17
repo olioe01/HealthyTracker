@@ -77,6 +77,27 @@
     .meals tfoot tr { display: block; padding-top: 8px; }
     .meals tfoot td { display: inline; padding-right: 8px; }
   }
+  /* Cut értékelés csík + Nutri-Score */
+  .meals th.sc, .meals td.scpad { width: 6px; padding: 0; }
+  .meals td.sc { width: 6px; min-width: 6px; padding: 0; background: var(--sc); position: relative; cursor: help; }
+  .meals td.sc::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 22px; }   /* nagyobb érintési felület */
+  .meals td.sc:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+  .meals td.time { padding-left: 10px; }
+  .ns { display: inline-block; min-width: 18px; padding: 0 4px; margin-left: 4px; border-radius: 4px; font-size: 11px;
+    font-weight: 800; line-height: 17px; text-align: center; color: #fff; vertical-align: 1px; }
+  .ns-A { background: #038141; } .ns-B { background: #85bb2f; } .ns-C { background: #fecb02; color: #111418; }
+  .ns-D { background: #ee8100; } .ns-E { background: #e63e11; }
+  .score-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .score-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .empty-cal .bad { color: var(--bad); }
+  .mix { display: flex; height: 8px; border-radius: 99px; overflow: hidden; background: var(--card2); margin-top: 4px; }
+  .mix i { display: block; height: 100%; }
+  .mix i + i { box-shadow: inset 1px 0 0 rgba(0,0,0,.35); }
+  @media (max-width: 600px) {   /* mobilon a sor rácselrendezésű: a csík abszolút pozícióval a bal szélen */
+    .meals tbody tr { position: relative; padding-left: 14px; }
+    .meals td.sc { position: absolute; left: 0; top: 6px; bottom: 6px; width: 6px; border-radius: 3px; }
+    .meals td.time { padding-left: 0; }
+  }
   .mobile-only { display: none; }
   @media (max-width: 600px) { .mobile-only { display: block; } .desk-only { display: none !important; } }
 
@@ -188,7 +209,7 @@
 <main>
   <section class="card wide">
     <h2>Étkezés hozzáadása (JSON) <span class="muted" id="addTarget" style="text-transform:none;letter-spacing:0"></span></h2>
-    <textarea id="jsonIn" placeholder='{"id":"2026-12-17-10","datum":"2026-12-17","ido":"18:00","nev":"...","kcal":0,"feherje_g":0, ...}  — egy objektum vagy tömb. Opcionális "profil":"Név" mező: abba a profilba kerül.'></textarea>
+    <textarea id="jsonIn" placeholder='{"id":"2026-12-17-10","datum":"2026-12-17","ido":"18:00","nev":"...","kcal":0,"feherje_g":0, ...}  — egy objektum vagy tömb. Opcionális: "profil":"Név" (abba a profilba kerül), "hozzaadott_cukor_g", "ertekeles" (−3…+5), "nutriscore" (A–E).'></textarea>
     <div class="row" style="margin-top:8px">
       <button class="primary" id="addBtn">Hozzáadás</button>
       <button id="clearIn">Törlés</button>
@@ -286,6 +307,9 @@
     <h3 class="sub">Naptár színhatárok (kcal egyenleg) <span class="sp" style="flex:1"></span><button class="small" id="resetCal" type="button">Alaphelyzet</button></h3>
     <div class="goals-grid" id="calForm"></div>
     <p class="muted" style="font-size:12px;margin:8px 0 0" id="maintNote"></p>
+    <h3 class="sub">Cut értékelés határai (100 kcal-ra vetítve) <span class="sp" style="flex:1"></span><button class="small" id="resetScore" type="button">Alaphelyzet</button></h3>
+    <div class="goals-grid" id="scoreForm"></div>
+    <p class="muted" style="font-size:12px;margin:8px 0 0">Pont = fehérje (+1…+3) + rost (+1…+2) − hozzáadott cukor (−1…−2) − telített zsír (−1…−2). Ha a tételben van <code>"hozzaadott_cukor_g"</code>, azt használja, különben a cukor × szorzót. Az <code>"ertekeles"</code> mező (−3…+5) felülírja a számított pontot.</p>
     <div class="row" style="margin-top:10px">
       <button class="primary" id="saveGoals">Mentés</button>
       <button id="resetGoals">Mind auto</button>
@@ -354,6 +378,29 @@ const CAT = {
 const CAT_ORDER = ['blue', 'green', 'yellow', 'orange', 'red'];
 const CAL_FIELD_LABEL = { blue: 'Kék / zöld határ', green: 'Zöld / sárga határ', yellow: 'Sárga / narancs határ', orange: 'Narancs / piros határ' };
 const KCAL_PER_KG_FAT = 7700;
+
+// Cut értékelés — 100 kcal-ra vetített sűrűségek határai (profilonként szerkeszthető).
+const DEFAULT_SCORE = { minKcal: 15, p3: 10, p2: 6, p1: 3, f2: 3, f1: 1.5, s2: 8, s1: 4, sugarFactor: 0.5, t2: 3, t1: 1.5 };
+const SCORE_FIELDS = [
+  ['minKcal', 'Kiegészítő, ha kcal <', 'kcal'],
+  ['p3', 'Fehérje +3, ha ≥', 'g/100 kcal'], ['p2', 'Fehérje +2, ha ≥', 'g/100 kcal'], ['p1', 'Fehérje +1, ha ≥', 'g/100 kcal'],
+  ['f2', 'Rost +2, ha ≥', 'g/100 kcal'], ['f1', 'Rost +1, ha ≥', 'g/100 kcal'],
+  ['s2', 'Hozzáadott cukor −2, ha ≥', 'g/100 kcal'], ['s1', 'Hozzáadott cukor −1, ha ≥', 'g/100 kcal'],
+  ['sugarFactor', 'Becsült hozz. cukor = cukor ×', 'ha nincs mező'],
+  ['t2', 'Telített zsír −2, ha ≥', 'g/100 kcal'], ['t1', 'Telített zsír −1, ha ≥', 'g/100 kcal'],
+];
+// Pontszám → kategória (szín). Kiegészítő: nincs pontozás.
+const SCORE_CAT = {
+  dg: { c: '#1f9254', l: 'Cutra ideális' },
+  g:  { c: '#3fbf7f', l: 'Jó választás' },
+  lg: { c: '#a3d977', l: 'Rendben' },
+  y:  { c: '#e6c84a', l: 'Semleges' },
+  o:  { c: '#f08030', l: 'Kalóriát hoz, keveset ad' },
+  r:  { c: '#ef5b5b', l: 'Napi rontó, üres kalória' },
+  s:  { c: '#5f6b7a', l: 'Kiegészítő' },
+};
+const SCORE_ORDER = ['dg', 'g', 'lg', 'y', 'o', 'r', 's'];
+const SCORE_RANGE = { dg: '≥ +3', g: '+2', lg: '+1', y: '0', o: '−1', r: '≤ −2', s: 'kis kcal' };
 
 // Napi referenciaértékek felnőttekre, nemenként (D-A-CH ajánlások alapján, kerekítve).
 const MICRO_REFS = {
@@ -527,6 +574,23 @@ function normalizeWeights(w) {
   }
   return Object.keys(byDate).sort().map(datum => ({ datum, kg: byDate[datum] }));
 }
+function scoreRulesError(r) {
+  for (const [k, l] of SCORE_FIELDS) if (!Number.isFinite(r[k]) || r[k] < 0) return `${l}: nem negatív szám kell`;
+  if (!(r.p3 >= r.p2 && r.p2 >= r.p1)) return 'Fehérje: +3 ≥ +2 ≥ +1 határ kell';
+  if (!(r.f2 >= r.f1)) return 'Rost: +2 határ ≥ +1 határ kell';
+  if (!(r.s2 >= r.s1)) return 'Cukor: −2 határ ≥ −1 határ kell';
+  if (!(r.t2 >= r.t1)) return 'Telített zsír: −2 határ ≥ −1 határ kell';
+  if (r.sugarFactor > 1) return 'A cukor-szorzó 0 és 1 között legyen';
+  return null;
+}
+function normalizeScore(r) {
+  const out = { ...DEFAULT_SCORE };
+  if (r && typeof r === 'object') for (const k of Object.keys(DEFAULT_SCORE)) {
+    const v = typeof r[k] === 'string' ? parseFloat(r[k].replace(',', '.')) : Number(r[k]);
+    if (r[k] != null && Number.isFinite(v)) out[k] = v;
+  }
+  return scoreRulesError(out) ? { ...DEFAULT_SCORE } : out;
+}
 function normalizeState(s) {
   s = s && typeof s === 'object' ? s : {};
   const st = {
@@ -536,6 +600,7 @@ function normalizeState(s) {
     weights: normalizeWeights(s.weights),
     overrides: normalizeOverrides(s.overrides),
     calThresholds: normalizeCal(s.calThresholds),
+    scoreRules: normalizeScore(s.scoreRules),
     histView: s.histView === 'chart' ? 'chart' : 'cal',
   };
   return st;
@@ -559,7 +624,51 @@ function normalizeEntry(o) {
   else if (Array.isArray(o.ikon) && o.ikon.length) e.ikon = o.ikon.map(String);
   e.mikro = {};
   if (o.mikro && typeof o.mikro === 'object') for (const [k, v] of Object.entries(o.mikro)) e.mikro[k] = num(v);
+  // Opcionális értékelési mezők
+  const isNum = v => v != null && v !== '' && Number.isFinite(typeof v === 'string' ? parseFloat(v.replace(',', '.')) : Number(v));
+  if (isNum(o.hozzaadott_cukor_g)) e.hozzaadott_cukor_g = Math.max(0, num(o.hozzaadott_cukor_g));
+  if (isNum(o.ertekeles)) e.ertekeles = Math.max(-3, Math.min(5, num(o.ertekeles)));
+  const ns = String(o.nutriscore ?? '').trim().toUpperCase();
+  if (/^[A-E]$/.test(ns)) e.nutriscore = ns;
   return e;
+}
+
+/* ---------- Cut értékelés ---------- */
+// Pontszám 100 kcal-ra vetített sűrűségekből; az "ertekeles" mező felülírja.
+function scoreEntry(e, r = state.scoreRules) {
+  const reasons = [];
+  let calc = null;
+  const supp = e.kcal < r.minKcal;
+  if (!supp) {
+    const per = v => v / e.kcal * 100;
+    calc = 0;
+    const add = (pts, txt, dens) => { calc += pts; reasons.push(`${pts > 0 ? '+' : '−'}${Math.abs(pts)} ${txt} (${fmt(dens)} g/100 kcal)`); };
+    const pd = per(e.feherje_g);
+    if (pd >= r.p3) add(3, 'nagyon magas fehérje', pd); else if (pd >= r.p2) add(2, 'magas fehérje', pd); else if (pd >= r.p1) add(1, 'közepes fehérje', pd);
+    const fd = per(e.rost_g);
+    if (fd >= r.f2) add(2, 'sok rost', fd); else if (fd >= r.f1) add(1, 'rost', fd);
+    const hasAdded = e.hozzaadott_cukor_g != null;
+    const sd = per(hasAdded ? e.hozzaadott_cukor_g : e.cukor_g * r.sugarFactor);
+    const sTxt = hasAdded ? 'hozzáadott cukor' : `cukor (becsült hozzáadott: × ${fmt(r.sugarFactor, 2)})`;
+    if (sd >= r.s2) add(-2, 'sok ' + sTxt, sd); else if (sd >= r.s1) add(-1, sTxt, sd);
+    const td = per(e.telitett_g);
+    if (td >= r.t2) add(-2, 'sok telített zsír', td); else if (td >= r.t1) add(-1, 'telített zsír', td);
+  }
+  const overridden = e.ertekeles != null;
+  const score = overridden ? e.ertekeles : calc;
+  const cat = score == null ? 's' : score >= 3 ? 'dg' : score >= 2 ? 'g' : score >= 1 ? 'lg' : score >= 0 ? 'y' : score >= -1 ? 'o' : 'r';
+  return { score, calc, overridden, supp, reasons, cat, empty: cat === 'o' || cat === 'r' };
+}
+function scoreTipHTML(e) {
+  const s = scoreEntry(e), c = SCORE_CAT[s.cat];
+  let h = `<b><i class="sw" style="background:${c.c};vertical-align:-2px"></i> ${s.score == null ? 'Kiegészítő' : `Cut pont: ${signed(s.score, 1) || '0'}`} · ${c.l}</b>`;
+  h += `<div class="muted" style="margin-bottom:3px">${esc(e.nev)} — ${fmt(e.kcal, 0)} kcal</div>`;
+  if (s.supp) h += `<div>${fmt(e.kcal, 0)} kcal &lt; ${fmt(state.scoreRules.minKcal, 0)} kcal: nincs pontozás.</div>`;
+  else if (s.reasons.length) h += s.reasons.map(t => `<div>${esc(t)}</div>`).join('');
+  else h += `<div>0 — se kiemelkedő fehérje/rost, se sok cukor/telített zsír.</div>`;
+  if (s.overridden) h += `<div class="hint">Kézi értékelés („ertekeles” mező)${s.calc != null ? `; számított: ${signed(s.calc) || '0'}` : ''}.</div>`;
+  if (e.nutriscore) h += `<div class="hint">Nutri-Score: ${e.nutriscore}</div>`;
+  return h;
 }
 
 /* ---------- Pixel ikonok ---------- */
@@ -705,9 +814,10 @@ const maintKcal = () => goalsFor('maint').eff.kcal;
 function dayAgg() {
   const byDay = {};
   for (const e of state.entries) {
-    if (!byDay[e.datum]) byDay[e.datum] = { kcal: 0, feherje_g: 0, zsir_g: 0, szenhidrat_g: 0 };
+    if (!byDay[e.datum]) byDay[e.datum] = { kcal: 0, feherje_g: 0, zsir_g: 0, szenhidrat_g: 0, empty: 0 };
     const b = byDay[e.datum];
     b.kcal += e.kcal; b.feherje_g += e.feherje_g; b.zsir_g += e.zsir_g; b.szenhidrat_g += e.szenhidrat_g;
+    if (scoreEntry(e).empty) b.empty += e.kcal;
   }
   return byDay;
 }
@@ -736,7 +846,7 @@ function renderAll() {
   const list = dayEntries(selDate);
   const { t, m } = totals(list);
   renderMeals(list, t);
-  renderSummary(t);
+  renderSummary(t, list);
   renderMicro(m);
   renderGoalsForm();
   renderHistory();
@@ -745,27 +855,48 @@ function renderAll() {
 function renderMeals(list, t) {
   const w = $('mealsWrap');
   if (!list.length) { w.innerHTML = '<p class="muted">Erre a napra még nincs bejegyzés.</p>'; return; }
-  const rows = list.map(e => `
+  const rows = list.map(e => {
+    const s = scoreEntry(e);
+    const lbl = s.score == null ? 'kiegészítő' : `cut pont ${signed(s.score, 1)}`;
+    return `
     <tr>
+      <td class="sc" style="--sc:${SCORE_CAT[s.cat].c}" data-id="${esc(e.id)}" tabindex="0" role="button" aria-label="Értékelés: ${lbl}, ${SCORE_CAT[s.cat].l}"></td>
       <td class="time">${esc(e.ido)}</td>
-      <td class="name"><div class="nm">${iconHTML(e)}<span>${esc(e.nev)}</span></div></td>
+      <td class="name"><div class="nm">${iconHTML(e)}<span>${esc(e.nev)}${e.nutriscore ? ` <span class="ns ns-${e.nutriscore}" title="Nutri-Score ${e.nutriscore}">${e.nutriscore}</span>` : ''}</span></div></td>
       <td class="m num desk-only">${fmt(e.kcal, 0)}</td>
       <td class="m num desk-only">${fmt(e.feherje_g)}</td>
       <td class="m num desk-only">${fmt(e.zsir_g)}</td>
       <td class="m num desk-only">${fmt(e.szenhidrat_g)}</td>
       <td class="m macros mobile-only num">${fmt(e.kcal, 0)} kcal · F ${fmt(e.feherje_g)} · Zs ${fmt(e.zsir_g)} · Sz ${fmt(e.szenhidrat_g)} g</td>
       <td class="act"><button class="del" data-id="${esc(e.id)}" title="Törlés">✕</button></td>
-    </tr>`).join('');
+    </tr>`;
+  }).join('');
   w.innerHTML = `
     <table class="meals">
-      <thead><tr><th class="name">Idő</th><th class="name">Név</th><th>kcal</th><th>Fehérje g</th><th>Zsír g</th><th>Szénhidrát g</th><th></th></tr></thead>
+      <thead><tr><th class="sc"></th><th class="name">Idő</th><th class="name">Név</th><th>kcal</th><th>Fehérje g</th><th>Zsír g</th><th>Szénhidrát g</th><th></th></tr></thead>
       <tbody>${rows}</tbody>
       <tfoot>
-        <tr class="desk-only"><td></td><td class="name">Összesen (${list.length} tétel)</td>
+        <tr class="desk-only"><td class="scpad"></td><td></td><td class="name">Összesen (${list.length} tétel)</td>
           <td class="num">${fmt(t.kcal, 0)}</td><td class="num">${fmt(t.feherje_g)}</td><td class="num">${fmt(t.zsir_g)}</td><td class="num">${fmt(t.szenhidrat_g)}</td><td></td></tr>
         <tr class="mobile-only"><td>Összesen: ${fmt(t.kcal, 0)} kcal · F ${fmt(t.feherje_g)} · Zs ${fmt(t.zsir_g)} · Sz ${fmt(t.szenhidrat_g)} g</td></tr>
       </tfoot>
-    </table>`;
+    </table>
+    <div class="score-legend">${SCORE_ORDER.map(k => `<span><i class="sw" style="background:${SCORE_CAT[k].c}"></i>${SCORE_RANGE[k]} ${SCORE_CAT[k].l.toLowerCase()}</span>`).join('')}</div>`;
+}
+
+// Napi „üres kalória”: a narancs és piros (−1 vagy rosszabb) tételek kcal-ja.
+function emptyCaloriesHTML(list, total) {
+  const byCat = {}; let empty = 0;
+  for (const e of list) { const s = scoreEntry(e); byCat[s.cat] = (byCat[s.cat] || 0) + e.kcal; if (s.empty) empty += e.kcal; }
+  const pct = total > 0 ? empty / total * 100 : 0;
+  const label = selDate === todayStr() ? 'Üres kalória ma' : 'Üres kalória aznap';
+  const mix = total > 0 ? SCORE_ORDER.filter(k => byCat[k] > 0).map(k =>
+    `<i style="width:${byCat[k] / total * 100}%;background:${SCORE_CAT[k].c}" title="${SCORE_CAT[k].l}: ${fmt(byCat[k], 0)} kcal"></i>`).join('') : '';
+  return `<div class="empty-cal">
+    <div class="bar-head"><span>${label}: <b class="num ${empty > 0 ? 'bad' : ''}">${fmt(empty, 0)} kcal</b> <span class="muted">(${fmt(pct, 0)}%)</span></span>
+      <span class="muted" style="font-size:12px">kcal megoszlás értékelés szerint</span></div>
+    <div class="mix">${mix}</div>
+  </div>`;
 }
 
 function barHTML(label, val, goal, unit, type) {
@@ -790,9 +921,9 @@ function barHTML(label, val, goal, unit, type) {
   </div>`;
 }
 
-function renderSummary(t) {
+function renderSummary(t, list) {
   const g = goals();
-  $('summary').innerHTML = FIELDS.map(f => barHTML(f.l, t[f.k], g[f.k], f.u, f.type)).join('');
+  $('summary').innerHTML = emptyCaloriesHTML(list, t.kcal) + FIELDS.map(f => barHTML(f.l, t[f.k], g[f.k], f.u, f.type)).join('');
 }
 
 function renderMicro(m) {
@@ -831,6 +962,13 @@ function renderGoalsForm() {
     </div>`;
   }).join('');
   renderCalForm(state.calThresholds);
+  renderScoreForm(state.scoreRules);
+}
+function renderScoreForm(r) {
+  $('scoreForm').innerHTML = SCORE_FIELDS.map(([k, l, u]) => `
+    <label class="gf">${l} <span style="font-size:11px">[${u}]</span>
+      <input type="number" inputmode="decimal" step="any" min="0" data-sk="${k}" value="${r[k]}">
+    </label>`).join('');
 }
 
 /* ---------- Profilok ---------- */
@@ -1045,6 +1183,7 @@ function dayInfo(ds) {
   if (b) {
     info.kcal = Math.round(b.kcal);
     info.prot = b.feherje_g;
+    info.empty = b.empty;
     info.bal = info.kcal - maintKcal();
     info.cat = category(info.bal);
   }
@@ -1113,24 +1252,30 @@ let lastPtr = 'mouse', tipFor = null;
 function showTip(cell) {
   const inf = dayInfo(cell.dataset.d);
   const d = parseYmd(inf.ds);
-  const tip = $('calTip');
   let body;
   if (inf.cat) {
     body = `<div class="tr"><span>Kalória</span><span>${fmt(inf.kcal, 0)} kcal</span></div>
       <div class="tr"><span>Fehérje</span><span>${fmt(inf.prot)} g</span></div>
       <div class="tr"><span>Egyenleg</span><span>${signed(inf.bal)} kcal</span></div>
+      <div class="tr"><span>Üres kalória</span><span>${fmt(inf.empty, 0)} kcal (${fmt(inf.kcal ? inf.empty / inf.kcal * 100 : 0, 0)}%)</span></div>
       <div class="tr"><span><i class="sw c-${inf.cat}" style="vertical-align:-2px"></i> ${CAT[inf.cat].l}</span><span class="muted">${CAT[inf.cat].d}</span></div>`;
   } else body = `<div class="muted">Nincs adat erre a napra.</div>`;
   if (inf.isToday) body += `<div class="hint">A nap még tart — az érték változhat.</div>`;
   if (lastPtr === 'touch') body += `<div class="hint">Koppints újra a napi nézethez.</div>`;
-  tip.innerHTML = `<b>${inf.ds.replace(/-/g, '.')}. ${DAY_NAMES[d.getDay()]}</b>${body}`;
+  placeTip(cell, `<b>${inf.ds.replace(/-/g, '.')}. ${DAY_NAMES[d.getDay()]}</b>${body}`, inf.ds);
+}
+// Közös tooltip: az elem fölé (ha nem fér ki a ragadós fejléc alatt, akkor alá) helyezi.
+function placeTip(el, html, key) {
+  const tip = $('calTip');
+  tip.innerHTML = html;
   tip.hidden = false;
-  tipFor = inf.ds;
-  const r = cell.getBoundingClientRect(), t = tip.getBoundingClientRect();
+  tipFor = key;
+  const r = el.getBoundingClientRect(), t = tip.getBoundingClientRect();
+  const headerBottom = document.querySelector('header').getBoundingClientRect().bottom;
   let left = r.left + r.width / 2 - t.width / 2;
   left = Math.max(6, Math.min(left, window.innerWidth - t.width - 6));
   let top = r.top - t.height - 8;
-  if (top < 60) top = r.bottom + 8;
+  if (top < headerBottom + 4) top = r.bottom + 8;
   tip.style.left = left + 'px'; tip.style.top = top + 'px';
 }
 function hideTip() { $('calTip').hidden = true; tipFor = null; }
@@ -1318,6 +1463,14 @@ $('saveGoals').onclick = () => {
     cal[i.dataset.ck] = v;
   }
   if (!calAscending(cal)) { setMsg($('goalsMsg'), 'A színhatároknak növekvő sorrendben kell lenniük (kék/zöld ≤ zöld/sárga ≤ sárga/narancs ≤ narancs/piros).', 'err'); return; }
+  const sr = {};
+  for (const i of $('scoreForm').querySelectorAll('input')) {
+    const s = String(i.value).trim();
+    sr[i.dataset.sk] = s === '' ? NaN : parseFloat(s.replace(',', '.'));
+  }
+  const srErr = scoreRulesError(sr);
+  if (srErr) { setMsg($('goalsMsg'), 'Cut értékelés: ' + srErr + '.', 'err'); return; }
+  state.scoreRules = sr;
   // Csak a ténylegesen átírt mezők lesznek kézi értékek; a változatlanok maradnak „auto” (és követik a profilt).
   const type = state.profile.goal, o = state.overrides[type];
   $('goalsForm').querySelectorAll('input[data-k]').forEach(i => {
@@ -1331,7 +1484,7 @@ $('saveGoals').onclick = () => {
     for (const k of Object.keys(o)) if (Math.abs(o[k] - auto[k]) < 1e-9) delete o[k];
   }
   state.calThresholds = cal;
-  save(); renderAll(); setMsg($('goalsMsg'), 'Célok és színhatárok elmentve.', 'ok');
+  save(); renderAll(); setMsg($('goalsMsg'), 'Célok, színhatárok és értékelési határok elmentve.', 'ok');
 };
 $('goalsForm').addEventListener('click', e => {
   const b = e.target.closest('button[data-auto]'); if (!b) return;
@@ -1339,6 +1492,28 @@ $('goalsForm').addEventListener('click', e => {
   save(); renderAll();
   setMsg($('goalsMsg'), `${FIELDS.find(f => f.k === b.dataset.auto).l}: visszaállítva automatikusra.`, 'ok');
 });
+$('resetScore').onclick = () => {
+  renderScoreForm(DEFAULT_SCORE);
+  setMsg($('goalsMsg'), 'Alapértelmezett értékelési határok betöltve — a „Mentés” gombbal véglegesítheted.', '');
+};
+// Értékelés-csík tooltip: egér → hover, érintés → koppintás (újabb koppintás elrejti), billentyűzet → fókusz.
+(() => {
+  const w = $('mealsWrap');
+  const entryOf = td => state.entries.find(x => x.id === td.dataset.id);
+  const show = td => { const e = entryOf(td); if (e) placeTip(td, scoreTipHTML(e), 'sc:' + e.id); };
+  let ptr = 'mouse';
+  w.addEventListener('pointerdown', e => { ptr = e.pointerType || 'mouse'; });
+  w.addEventListener('pointerover', e => { if (e.pointerType === 'touch') return; const td = e.target.closest('td.sc'); if (td) show(td); });
+  w.addEventListener('pointerout', e => { if (e.pointerType !== 'touch' && e.target.closest('td.sc')) hideTip(); });
+  w.addEventListener('click', e => {
+    const td = e.target.closest('td.sc'); if (!td) return;
+    if (tipFor === 'sc:' + td.dataset.id && ptr === 'touch') hideTip(); else show(td);
+  });
+  document.addEventListener('keydown', () => { ptr = 'key'; }, true);
+  w.addEventListener('focusin', e => { const td = e.target.closest('td.sc'); if (td && ptr === 'key') show(td); });
+  w.addEventListener('focusout', e => { if (e.target.closest('td.sc')) hideTip(); });
+  w.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('td.sc')) { e.preventDefault(); show(e.target); } });
+})();
 $('resetCal').onclick = () => {
   renderCalForm(DEFAULT_CAL);
   setMsg($('goalsMsg'), 'Alapértelmezett színhatárok betöltve — a „Mentés” gombbal véglegesítheted.', '');
@@ -1371,7 +1546,7 @@ $('calTitle').onclick = () => { calMonth = todayStr().slice(0, 7); renderHistory
     if (lastPtr === 'touch' && tipFor !== c.dataset.d) { showTip(c); return; }
     goToDay(c.dataset.d);
   });
-  document.addEventListener('pointerdown', e => { if (!e.target.closest('#cal')) hideTip(); });
+  document.addEventListener('pointerdown', e => { if (!e.target.closest('#cal, .meals td.sc')) hideTip(); });
   window.addEventListener('scroll', hideTip, { passive: true });
 })();
 // A „mai nap” kiemelés frissítése éjfélkor és visszatéréskor.
