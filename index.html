@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#111418">
+<title>Kajanapló</title>
+<style>
+  :root {
+    --bg: #111418; --card: #1a1f26; --card2: #222832; --line: #2e3540;
+    --text: #e6e9ee; --muted: #8b95a3; --accent: #4f9cf7; --good: #3fbf7f;
+    --warn: #f0a640; --bad: #ef5b5b; --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: rgba(17,20,24,.95);
+    backdrop-filter: blur(6px); border-bottom: 1px solid var(--line);
+    padding: 10px 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0 auto 0 0; }
+  main { max-width: 1100px; margin: 0 auto; padding: 14px; display: grid; gap: 14px;
+    grid-template-columns: 1fr; }
+  @media (min-width: 900px) { main { grid-template-columns: 1fr 1fr; } .wide { grid-column: 1 / -1; } }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 14px; min-width: 0; }
+  h2 { font-size: 15px; margin: 0 0 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em;
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  h2 .sp { flex: 1; }
+  button, .btn { background: var(--card2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px 12px; font: inherit; cursor: pointer; min-height: 38px; }
+  button:hover, .btn:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.small { padding: 4px 9px; min-height: 30px; font-size: 13px; }
+  button.del { background: transparent; color: var(--bad); border-color: transparent; padding: 4px 8px; min-height: 30px; }
+  button.del:hover { border-color: var(--bad); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; min-height: 32px; padding: 4px 12px; font-size: 13px; }
+  .seg button.on { background: var(--accent); color: #fff; }
+  input, textarea { background: var(--bg); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px; font: inherit; }
+  input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  input[type=date] { color-scheme: dark; }
+  textarea { width: 100%; min-height: 110px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; resize: vertical; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .msg { font-size: 13px; min-height: 1.2em; margin-top: 6px; }
+  .msg.ok { color: var(--good); } .msg.err { color: var(--bad); }
+  .muted { color: var(--muted); }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* Étkezések */
+  .meals { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .meals th, .meals td { padding: 7px 6px; border-bottom: 1px solid var(--line); text-align: right; }
+  .meals th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  .meals td.name, .meals th.name { text-align: left; }
+  .nm { display: flex; align-items: center; gap: 8px; }
+  .ico { display: inline-flex; align-items: flex-end; flex: none; width: 46px; }
+  .ico img, .icon-legend img { width: 30px; height: 30px; image-rendering: pixelated; image-rendering: crisp-edges; }
+  .ico img.side { width: 22px; height: 22px; margin-left: -8px; filter: drop-shadow(0 0 1px #000); }
+  details.legend { margin-top: 8px; font-size: 13px; color: var(--muted); }
+  details.legend summary { cursor: pointer; }
+  .icon-legend { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; margin-top: 8px; }
+  .icon-legend div { display: flex; align-items: center; gap: 6px; background: var(--card2); border-radius: 8px; padding: 4px 6px; }
+  .icon-legend code { font-size: 12px; color: var(--text); }
+  .meals td.time { color: var(--muted); text-align: left; white-space: nowrap; }
+  .meals tfoot td { font-weight: 600; border-bottom: 0; }
+  @media (max-width: 600px) {
+    .meals thead { display: none; }
+    .meals, .meals tbody, .meals tr, .meals td { display: block; }
+    .meals tbody tr { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 8px;
+      padding: 8px 0; border-bottom: 1px solid var(--line); }
+    .meals td { border: 0; padding: 0; text-align: left; }
+    .meals td.time { grid-row: 1; grid-column: 1; }
+    .meals td.name { grid-row: 1; grid-column: 2; }
+    .meals td.act { grid-row: 1 / 3; grid-column: 3; align-self: center; }
+    .meals td.m { display: inline; grid-row: 2; font-size: 13px; color: var(--muted); }
+    .meals td.macros { grid-column: 1 / 3; }
+    .meals tfoot tr { display: block; padding-top: 8px; }
+    .meals tfoot td { display: inline; padding-right: 8px; }
+  }
+  .mobile-only { display: none; }
+  @media (max-width: 600px) { .mobile-only { display: block; } .desk-only { display: none !important; } }
+
+  /* Progress */
+  .bars { display: grid; gap: 10px; }
+  .bar-head { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+  .bar-head .val { font-variant-numeric: tabular-nums; }
+  .bar { height: 8px; background: var(--card2); border-radius: 99px; overflow: hidden; margin-top: 4px; }
+  .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width .3s; }
+  .bar > i.done { background: var(--good); } .bar > i.over { background: var(--bad); } .bar > i.near { background: var(--warn); }
+  .rem { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .rem.over { color: var(--bad); } .rem.done { color: var(--good); }
+  .micro-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 16px; }
+
+  /* Célok */
+  .goals-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .goals-grid label { display: grid; gap: 3px; font-size: 13px; color: var(--muted); }
+  .goals-grid input { width: 100%; }
+
+  /* Grafikon */
+  canvas { width: 100%; height: 200px; display: block; }
+  .chart-title { font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin-top: 12px; }
+  .stat { background: var(--card2); border-radius: 8px; padding: 8px 10px; }
+  .stat b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 12px; color: var(--muted); }
+  .datebar { display: flex; gap: 6px; align-items: center; }
+  .datebar button { min-width: 38px; }
+  .hidden { display: none !important; }
+
+  /* Naptár */
+  .cal-nav { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .cal-nav .cal-title { flex: 1; font-weight: 600; font-size: 16px; background: transparent; border-color: transparent; text-transform: capitalize; }
+  .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+  .cal .dow { text-align: center; font-size: 12px; color: var(--muted); padding: 2px 0; }
+  .cal .cell { --rgb: 34, 40, 50; width: 100%; min-height: 54px; aspect-ratio: 1 / .78; min-width: 0; padding: 4px 6px;
+    border-radius: 8px; border: 2px solid transparent; display: flex; flex-direction: column;
+    justify-content: space-between; align-items: stretch; text-align: left;
+    background: rgb(var(--rgb)); color: #111418; font-size: 13px; line-height: 1.2; }
+  .cal .cell:hover, .cal .cell:focus-visible { border-color: var(--text); outline: none; }
+  .cal .cell .d { font-weight: 700; }
+  .cal .cell .k { font-size: 12px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+  .cal .cell .u { font-size: 10px; opacity: .8; }
+  .cal .cell.c-none { background: var(--card2); color: var(--muted); }
+  .cal .cell.c-none.future { background: transparent; border-color: var(--line); opacity: .55; }
+  .cal .cell.live { background: rgba(var(--rgb), .5); color: var(--text); }
+  .cal .cell.today { border-color: var(--text); box-shadow: 0 0 0 2px var(--text); }
+  .cal .cell.sel { box-shadow: inset 0 0 0 2px var(--accent); }
+  .cal .cell.today.sel { box-shadow: 0 0 0 2px var(--text), inset 0 0 0 2px var(--accent); }
+  .c-blue { --rgb: 79, 156, 247 !important; } .c-green { --rgb: 63, 191, 127 !important; }
+  .c-yellow { --rgb: 230, 200, 74 !important; } .c-orange { --rgb: 240, 128, 48 !important; }
+  .c-red { --rgb: 239, 91, 91 !important; }
+  @media (max-width: 600px) {
+    .cal { gap: 3px; } .cal .cell { min-height: 44px; padding: 3px 4px; font-size: 12px; }
+    .cal .cell .k { font-size: 10.5px; } .cal .cell .u { display: none; }
+  }
+  .cal-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+  .cal-legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { --rgb: 34, 40, 50; display: inline-block; width: 14px; height: 14px; border-radius: 4px; background: rgb(var(--rgb)); flex: none; }
+  .sw.none { background: var(--card2); border: 1px solid var(--line); }
+  .sw.today { background: rgba(63, 191, 127, .5); border: 2px solid var(--text); }
+  .stat.cat { border-left: 4px solid rgb(var(--rgb)); }
+  #calTip { position: fixed; z-index: 20; background: #0b0d10; border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 10px; font-size: 13px; pointer-events: none; box-shadow: 0 6px 20px rgba(0,0,0,.5); max-width: 240px; }
+  #calTip b { display: block; margin-bottom: 3px; }
+  #calTip .tr { display: flex; justify-content: space-between; gap: 14px; font-variant-numeric: tabular-nums; }
+  #calTip .hint { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  h3.sub { font-size: 13px; color: var(--muted); font-weight: 600; margin: 16px 0 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  #mealsCard { scroll-margin-top: 70px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🍽️ Kajanapló</h1>
+  <div class="datebar">
+    <button id="prevDay" title="Előző nap">◀</button>
+    <input type="date" id="date">
+    <button id="nextDay" title="Következő nap">▶</button>
+    <button id="todayBtn" class="small">Ma</button>
+  </div>
+</header>
+
+<main>
+  <section class="card wide">
+    <h2>Étkezés hozzáadása (JSON)</h2>
+    <textarea id="jsonIn" placeholder='{"id":"2026-12-17-10","datum":"2026-12-17","ido":"18:00","nev":"...","kcal":0,"feherje_g":0, ...}  — egy objektum vagy tömb'></textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="primary" id="addBtn">Hozzáadás</button>
+      <button id="clearIn">Törlés</button>
+    </div>
+    <div class="msg" id="addMsg"></div>
+    <details class="legend">
+      <summary>Ikonok — automatikusan a névből, vagy kézzel: <code>"ikon":"hal"</code> / <code>"ikon":["csirke","rizs"]</code></summary>
+      <div class="icon-legend" id="iconLegend"></div>
+    </details>
+  </section>
+
+  <section class="card wide" id="mealsCard">
+    <h2>Étkezések <span class="muted" id="dayLabel" style="text-transform:none;letter-spacing:0"></span></h2>
+    <div id="mealsWrap"></div>
+  </section>
+
+  <section class="card">
+    <h2>Napi összesítő <span class="sp"></span>
+      <span class="seg" id="modeSeg"><button data-mode="cut">Cut</button><button data-mode="maint">Szinttartás</button></span>
+    </h2>
+    <div class="bars" id="summary"></div>
+  </section>
+
+  <section class="card">
+    <h2>Mikrotápanyagok</h2>
+    <div class="micro-grid" id="micro"></div>
+    <p class="muted" style="font-size:12px;margin:10px 0 0">Referenciaérték: felnőtt férfi. Ahol nincs referencia, csak az összeg látszik.</p>
+  </section>
+
+  <section class="card wide">
+    <h2>Előzmények <span class="sp"></span>
+      <span class="seg" id="rangeSeg"><button data-n="7">7 nap</button><button data-n="30">30 nap</button></span>
+      <span class="seg" id="viewSeg"><button data-view="chart">Grafikon</button><button data-view="cal">Naptár</button></span>
+    </h2>
+    <div id="chartView">
+      <div class="chart-title">Kalória (kcal) — szaggatott vonal: cél</div>
+      <canvas id="kcalChart"></canvas>
+      <div class="chart-title">Fehérje (g)</div>
+      <canvas id="protChart"></canvas>
+      <div class="stats" id="stats"></div>
+    </div>
+    <div id="calView">
+      <div class="cal-nav">
+        <button id="calPrev" title="Előző hónap">◀</button>
+        <button id="calTitle" class="cal-title" title="Ugrás az aktuális hónapra"></button>
+        <button id="calNext" title="Következő hónap">▶</button>
+      </div>
+      <div class="cal" id="cal"></div>
+      <div class="cal-legend" id="calLegend"></div>
+      <div class="chart-title" id="calStatsTitle" style="margin-top:14px"></div>
+      <div class="stats" id="calStats" style="margin-top:4px"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Célok szerkesztése <span class="muted" id="goalsModeLabel" style="text-transform:none;letter-spacing:0"></span></h2>
+    <div class="goals-grid" id="goalsForm"></div>
+    <h3 class="sub">Naptár színhatárok (kcal egyenleg) <span class="sp" style="flex:1"></span><button class="small" id="resetCal" type="button">Alaphelyzet</button></h3>
+    <div class="goals-grid" id="calForm"></div>
+    <p class="muted" style="font-size:12px;margin:8px 0 0" id="maintNote"></p>
+    <div class="row" style="margin-top:10px">
+      <button class="primary" id="saveGoals">Mentés</button>
+      <button id="resetGoals">Alapértékek</button>
+    </div>
+    <div class="msg" id="goalsMsg"></div>
+  </section>
+
+  <section class="card">
+    <h2>Biztonsági mentés</h2>
+    <div class="row">
+      <button id="exportBtn">⬇ Export (JSON fájl)</button>
+      <label class="btn">⬆ Import fájlból<input type="file" id="importFile" accept=".json,application/json" class="hidden"></label>
+    </div>
+    <p class="muted" style="font-size:12px;margin:10px 0 0">Az import teljes mentés esetén felülírja a jelenlegi adatokat (megerősítés után). Ha a fájl csak étkezések tömbje, azokat hozzáadja (duplikált id-k kihagyva).</p>
+    <div class="msg" id="ioMsg"></div>
+  </section>
+</main>
+<div id="calTip" role="tooltip" hidden></div>
+
+<script>
+(() => {
+'use strict';
+
+const KEY = 'kajanaplo_v1';
+
+const FIELDS = [
+  { k: 'kcal',         l: 'Kalória',       u: 'kcal', type: 'target' },
+  { k: 'feherje_g',    l: 'Fehérje',       u: 'g',    type: 'min' },
+  { k: 'zsir_g',       l: 'Zsír',          u: 'g',    type: 'target' },
+  { k: 'telitett_g',   l: 'Telített zsír', u: 'g',    type: 'max' },
+  { k: 'szenhidrat_g', l: 'Szénhidrát',    u: 'g',    type: 'target' },
+  { k: 'cukor_g',      l: 'Cukor',         u: 'g',    type: 'max' },
+  { k: 'rost_g',       l: 'Rost',          u: 'g',    type: 'min' },
+  { k: 'so_g',         l: 'Só',            u: 'g',    type: 'max' },
+];
+
+const DEFAULT_GOALS = {
+  cut:   { kcal: 2225, feherje_g: 150, zsir_g: 65, telitett_g: 22, szenhidrat_g: 230, cukor_g: 50, rost_g: 30, so_g: 5 },
+  maint: { kcal: 2700, feherje_g: 150, zsir_g: 80, telitett_g: 27, szenhidrat_g: 345, cukor_g: 60, rost_g: 35, so_g: 5 },
+};
+
+// Naptár színhatárok (egyenleg = napi kcal − szinttartó kcal):
+// kék: < blue · zöld: blue … green · sárga: > green … yellow · narancs: > yellow … orange · piros: > orange
+const DEFAULT_CAL = { blue: -500, green: -300, yellow: 0, orange: 100 };
+const CAL_KEYS = ['blue', 'green', 'yellow', 'orange'];
+const CAT = {
+  blue:   { l: 'Kék',     d: 'túl nagy deficit' },
+  green:  { l: 'Zöld',    d: 'ideális cut' },
+  yellow: { l: 'Sárga',   d: 'enyhe deficit' },
+  orange: { l: 'Narancs', d: 'kicsit szinttartás felett' },
+  red:    { l: 'Piros',   d: 'többlet' },
+};
+const CAT_ORDER = ['blue', 'green', 'yellow', 'orange', 'red'];
+const CAL_FIELD_LABEL = { blue: 'Kék / zöld határ', green: 'Zöld / sárga határ', yellow: 'Sárga / narancs határ', orange: 'Narancs / piros határ' };
+const KCAL_PER_KG_FAT = 7700;
+
+const MICRO_REF = {
+  c_vit_mg: 80, d_vit_ug: 5, e_vit_mg: 12, k_vit_ug: 75, b2_mg: 1.4, b3_mg: 16,
+  b6_mg: 1.4, b12_ug: 2.5, kalcium_mg: 800, kalium_mg: 3500, magnezium_mg: 375,
+};
+const MICRO_LABEL = {
+  c_vit_mg: 'C-vitamin', d_vit_ug: 'D-vitamin', e_vit_mg: 'E-vitamin', k_vit_ug: 'K-vitamin',
+  a_vit_ug: 'A-vitamin', b1_mg: 'B1 (tiamin)', b2_mg: 'B2 (riboflavin)', b3_mg: 'B3 (niacin)',
+  b6_mg: 'B6', b9_ug: 'B9 (folát)', b12_ug: 'B12', kalcium_mg: 'Kalcium', kalium_mg: 'Kálium',
+  magnezium_mg: 'Magnézium', vas_mg: 'Vas', cink_mg: 'Cink', natrium_mg: 'Nátrium',
+  epa_mg: 'EPA', dha_mg: 'DHA', szelen_ug: 'Szelén', jod_ug: 'Jód', foszfor_mg: 'Foszfor',
+};
+
+const SEED = [
+{"id":"2026-12-17-01","datum":"2026-12-17","ido":"12:00","nev":"3 puffasztott rizsszelet (~22 g)","kcal":86,"feherje_g":1.8,"zsir_g":0.6,"telitett_g":0.1,"szenhidrat_g":18.2,"cukor_g":0.1,"rost_g":0.3,"so_g":0,"mikro":{"magnezium_mg":25}},
+{"id":"2026-12-17-02","datum":"2026-12-17","ido":"12:00","nev":"Nagy banán (~135 g)","kcal":120,"feherje_g":1.5,"zsir_g":0.4,"telitett_g":0.1,"szenhidrat_g":31,"cukor_g":16.5,"rost_g":3.5,"so_g":0,"mikro":{"kalium_mg":490,"b6_mg":0.5,"c_vit_mg":12,"magnezium_mg":37}},
+{"id":"2026-12-17-03","datum":"2026-12-17","ido":"12:10","nev":"0,5 l tej 1,5%","kcal":235,"feherje_g":17,"zsir_g":7.5,"telitett_g":4.8,"szenhidrat_g":24,"cukor_g":24,"rost_g":0,"so_g":0.5,"mikro":{"kalcium_mg":600,"kalium_mg":750,"b12_ug":2.2,"b2_mg":0.9,"b6_mg":0.2,"magnezium_mg":55}},
+{"id":"2026-12-17-04","datum":"2026-12-17","ido":"12:10","nev":"Whey 1 scoop (32 g)","kcal":124,"feherje_g":23,"zsir_g":1.8,"telitett_g":0.8,"szenhidrat_g":3.9,"cukor_g":3.1,"rost_g":0.6,"so_g":0.39,"mikro":{}},
+{"id":"2026-12-17-05","datum":"2026-12-17","ido":"12:10","nev":"Kreatin 5 g","kcal":0,"feherje_g":0,"zsir_g":0,"telitett_g":0,"szenhidrat_g":0,"cukor_g":0,"rost_g":0,"so_g":0,"mikro":{}},
+{"id":"2026-12-17-06","datum":"2026-12-17","ido":"13:13","nev":"C-vitamin 1000 mg","kcal":0,"feherje_g":0,"zsir_g":0,"telitett_g":0,"szenhidrat_g":0,"cukor_g":0,"rost_g":0,"so_g":0,"mikro":{"c_vit_mg":1000}},
+{"id":"2026-12-17-07","datum":"2026-12-17","ido":"13:13","nev":"Omega-3 D3+K2 kapszula","kcal":9,"feherje_g":0,"zsir_g":1,"telitett_g":0.3,"szenhidrat_g":0,"cukor_g":0,"rost_g":0,"so_g":0,"mikro":{"d_vit_ug":50,"k_vit_ug":50,"e_vit_mg":12,"epa_mg":330,"dha_mg":220}},
+{"id":"2026-12-17-08","datum":"2026-12-17","ido":"15:00","nev":"Sült süllő krumplival","kcal":400,"feherje_g":43,"zsir_g":9,"telitett_g":3,"szenhidrat_g":38,"cukor_g":2,"rost_g":3.5,"so_g":0.5,"mikro":{"kalium_mg":1580,"b12_ug":4,"b6_mg":1,"c_vit_mg":25,"magnezium_mg":118,"kalcium_mg":40}},
+{"id":"2026-12-17-09","datum":"2026-12-17","ido":"15:00","nev":"Tejszínes csirke jázminrizzsel","kcal":510,"feherje_g":52,"zsir_g":8,"telitett_g":3,"szenhidrat_g":54,"cukor_g":1.5,"rost_g":1,"so_g":0.4,"mikro":{"kalium_mg":520,"b3_mg":24,"b6_mg":1.2,"b12_ug":0.6,"magnezium_mg":64,"kalcium_mg":40}}
+];
+
+/* ---------- Segédfüggvények ---------- */
+const $ = id => document.getElementById(id);
+const clone = o => JSON.parse(JSON.stringify(o));
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseYmd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (s, n) => { const d = parseYmd(s); d.setDate(d.getDate() + n); return ymd(d); };
+const todayStr = () => ymd(new Date());
+const num = v => { const n = typeof v === 'string' ? parseFloat(v.replace(',', '.')) : Number(v); return Number.isFinite(n) ? n : 0; };
+const fmt = (v, d = 1) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString('hu-HU', { maximumFractionDigits: d });
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const unitOf = k => /_ug$/.test(k) ? 'µg' : /_mg$/.test(k) ? 'mg' : /_g$/.test(k) ? 'g' : '';
+const microLabel = k => MICRO_LABEL[k] || (k.replace(/_(ug|mg|g)$/, '').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()));
+const DOW = ['V', 'H', 'K', 'Sze', 'Cs', 'P', 'Szo'];
+
+/* ---------- Állapot ---------- */
+let state = load();
+let selDate = todayStr();
+let range = 7;
+let calMonth = selDate.slice(0, 7);   // 'YYYY-MM' — a naptárban mutatott hónap
+let lastSelMonth = calMonth;
+
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const s = JSON.parse(raw);
+      return normalizeState(s);
+    }
+  } catch (e) { console.error(e); }
+  const s = normalizeState({ entries: SEED, mode: 'cut' });
+  save(s);
+  return s;
+}
+function calAscending(c) { return CAL_KEYS.every((k, i) => i === 0 || c[CAL_KEYS[i - 1]] <= c[k]); }
+function normalizeCal(c) {
+  const out = clone(DEFAULT_CAL);
+  if (c && typeof c === 'object') for (const k of CAL_KEYS) {
+    const v = typeof c[k] === 'string' ? parseFloat(c[k].replace(',', '.')) : Number(c[k]);
+    if (c[k] != null && Number.isFinite(v)) out[k] = v;
+  }
+  return calAscending(out) ? out : clone(DEFAULT_CAL);
+}
+function normalizeState(s) {
+  const goals = clone(DEFAULT_GOALS);
+  for (const m of ['cut', 'maint']) if (s.goals && s.goals[m]) for (const f of FIELDS) if (s.goals[m][f.k] != null) goals[m][f.k] = num(s.goals[m][f.k]);
+  return {
+    version: 1,
+    entries: Array.isArray(s.entries) ? s.entries.map(normalizeEntry).filter(Boolean) : [],
+    goals,
+    mode: s.mode === 'maint' ? 'maint' : 'cut',
+    calThresholds: normalizeCal(s.calThresholds),
+    histView: s.histView === 'chart' ? 'chart' : 'cal',
+  };
+}
+function save(s = state) {
+  try { localStorage.setItem(KEY, JSON.stringify(s)); }
+  catch (e) { alert('Nem sikerült menteni a localStorage-ba: ' + e.message); }
+}
+function normalizeEntry(o) {
+  if (!o || typeof o !== 'object') return null;
+  const e = {
+    id: String(o.id ?? ''),
+    datum: String(o.datum ?? ''),
+    ido: String(o.ido ?? ''),
+    nev: String(o.nev ?? ''),
+  };
+  for (const f of FIELDS) e[f.k] = num(o[f.k]);
+  if (typeof o.ikon === 'string' && o.ikon) e.ikon = o.ikon;
+  else if (Array.isArray(o.ikon) && o.ikon.length) e.ikon = o.ikon.map(String);
+  e.mikro = {};
+  if (o.mikro && typeof o.mikro === 'object') for (const [k, v] of Object.entries(o.mikro)) e.mikro[k] = num(v);
+  return e;
+}
+
+/* ---------- Pixel ikonok ---------- */
+const PIX = {"pal": {"k": "#1d1a1f", "w": "#f4f1ea", "g": "#b9b4a8", "G": "#7d7a74", "y": "#f6d65b", "Y": "#d9a93a", "o": "#e98a3c", "O": "#b5582a", "b": "#8a5a32", "B": "#5c3a1f", "r": "#e0524a", "R": "#9c2f2f", "p": "#f2a7a0", "P": "#d9776f", "n": "#6cc25a", "N": "#2f7d3a", "u": "#6fb3f2", "U": "#3a6fb0", "c": "#f3e2c0", "s": "#a9cfe0", "S": "#6d97ad", "m": "#c9a06a"}, "sprites": {"csirke": ".......................................kkkkk.........kkooyookk......koooyoooook.....kooooooooOk.....kooooooooOk.....kOooooooOOk......kOOooOOOk......kgkOOOOkk......kwgkkkkk.......kwwk...........kwwgk..........kwwgk...........kwgk.............kk.............", "hal": "......................................................................kkkkk.........kksssssk..kk...ksssssssskkUk..kswkssssssskUk..kssssssssssUUk..kwwwwwwwssskUk...kwwwwwwsk..kk....kkwwwwwkk.........kkkkk.....................................................", "marha": ".....................................kkkkkk........kkrrrrrrkk.....krrrRrrrrrrk...krrrrrrrrrrrrk..krrRrrrwwrrrrk..krrrrrrwwwrrrk..krrrrrrwwrrRrk..krcrrrrrrrrrrk...kcrrrRrrrrrck...kccrrrrrrcck.....kkccccccck........kkkkkkk....................................", "sertes": "....................................................kkkkkkk.......kkpppppppkk....kpppPpppppppk..kppppppppppppck.kpppppppPppppck.kppPppppppppcckk.kppppppppccckwk..kkpppppcckkwwk....kkkkkkkk.kk.................................................................", "rantott": ".....................................................kkkkkk........kkyYyyyykk.....kyyyyyYyyyyk...kyyYyyyyyyYyyk..kyyyyyyYyyyyyk..kYyyyYyyyyyYyk...kyyyyyyyYyyk.....kkyyYyyykk..k.....kkkkkk..kyk.............kyk..............k.................................", "kolbasz": "..........................................................kkk............kOOOk..........kOoOOk.........kOoOOk.........kOoOOk.........kOoOOk.........kOoOOk.........kOoOOk.........kOoOOk..........kOOOk............kkk..........................................", "tojas": ".....................................kkkkk.........kkwwwwwkk......kwwwwwwwwwk....kwwwwwwwwwwwk...kwwwkkkkwwwwwk.kwwwkyyyykwwwwk.kwwkyyyyyykwwwk.kwwkyywyyykwwwk..kwkyyyyyykwwk...kwwkyyyykwwwk....kwwkkkkwwkk......kkwwwwkk..........kkkk.......................", "rizs": ".....................................................kkkkkk........kkwwgwwwkk.....kwwwwwwgwwwk...kwgwwwwwwwwgwk.kkkkkkkkkkkkkkkkkuuuuuuuuuuuuuuk.kuUuuUuuUuuUuk..kuuuuuuuuuuuuk...kuuuuuuuuuuk.....kkUUUUUUkk........kkkkkk.....................................", "krumpli": ".....................................................................kkkkkk........kkmmmmmmkk.....kmmmBmmmmmmk...kmmmmmmmmBmmmk..kmBmmmmmmmmmmk..kmmmmmmBmmmmbk...kmmmmmmmmmbk.....kkbbbbbbkk........kkkkkk.....................................................", "hasab": "...................ky.kyk.yk.......kyykyykyk.......kyykyykyyk.....kkyykyykyykk....krrrrrrrrrrk....krrrrrrrrrrk....krrrwwwwrrrk....krrwrrrrwrrk....krrrwwwwrrrk.....krrrrrrrrk......krrrrrrrrk......kRRRRRRRRk.......kkkkkkkk....................................", "teszta": "....................................................kkkkkkkk......kkyYyyYyyykk...kyyYyyyYyYyyyk..kyYrrYyyrryYyk.kkkkkkkkkkkkkkkkkwwwwwwwwwwwwwwk.kwwwwwwwwwwwwk..kgwwwwwwwwwwgk...kgwwwwwwwwgk.....kkggggggkk........kkkkkk.....................................", "kenyer": ".....................................................kkkkkk........kkbbbbbbkk.....kbbcbbbbcbbk...kbbbbcbbcbbbbk..kbcccccccccbbk.kbbccccccccccbbkkbccccccccccccbkkbccccccccccccbk.kbbccccccccbbk...kkbbbbbbbbkk......kkkkkkkk....................................", "salata": ".......................................kk............kknnkk........kknNnnNnkk.....knnNnnrnNnnk...knNnnnrrnnnNnk.kkkkkkkkkkkkkkkkkwwwwwwwwwwwwwwk.kwwwwwwwwwwwwk..kgwwwwwwwwwwgk...kgwwwwwwwwgk.....kkggggggkk........kkkkkk.....................................", "banan": "..............................k..............kBk............kyk............kyyk...........kyyYk..........kyyyYk.........kyyyYk.........kyyyYk....kk...kyyyYk....kBYkkkyyyYYk.....kYYyyyyYYk.......kYYYYYYk.........kkkkkk.......................................", "alma": "........................kk.............kBk.kk..........kBkknNk......kkkkBkkkk......krrrrkrrrrk....krwrrrrrrrrRk...krwrrrrrrrrRk...krrrrrrrrrrRk...krrrrrrrrrRRk...krrrrrrrrrRRk....krrrrrrrRRk.....kRrrrrrRRRk......kkRkkRRkk........kk..kk.....................", "tej": ".....................kkkkkk..........kuuuuk.........kuuuuuuk.......kwwwwwwwwk......kwwwwwwwwk......kuuuuuuuuk......kuwwwwwwuk......kuwUUUUwuk......kuwUwwUwuk......kuwUUUUwuk......kuwwwwwwuk......kuuuuuuuuk......kUUUUUUUUk......kkkkkkkkkk...................", "joghurt": "...................................................kkkkkkkkkk.....kggggggggggk....kkkkkkkkkkkk.....kwwwwwwwwk......kwppwwppwk......kwwwwwwwwk......kuuuuuuuuk.......kwwwwwwk........kwwwwwwk........kggggggk.........kkkkkk.....................................", "sajt": "..........................................................................kk............kkyyk.........kkyyyyyk......kkyyyyyyyyk...kkyyyyyyyyyyk..kkkkkkkkkkkkkk..kyyYyyyyyyyYyk..kyyyyyyYyyyyyk..kyYyyyyyyyyyyk..kYYYYYYYYYYYYk..kkkkkkkkkkkkkk.................", "kave": ".....................k..k.............k..k...........k..k.........................kkkkkkkkkk......kBBBBBBBBkkk....kwwwwwwwwk.k....kwwwwwwwwk.k....kwwwwwwwwkk......kwwwwwwk.........kkkkkk.......kkkkkkkkkkkkk....kgggggggggk......kkkkkkkkk....................", "whey": ".....................kkkkkk...........kGGk..........kkkkkkkk.......kggggggggk......kGGGGGGGGk......kwwwwwwwwk......kwwwwwwwwk......kwkkwwkkwk......kwkwkkwkwk......kwkwwwwkwk......kwwwwwwwwk......kwwwwwwwwk......kggggggggk.......kkkkkkkk....................", "pirula": ".........................................................kkkk...........kuuuuk.........kuwuuuuk.......kuwuuuuuk......kkuuuuuuk......kwkkuuuuk......kwwwwkkkk......kwwwwwwk........kwwwwwk.........kgwwwk...........kkkk.........................................", "rizsszelet": "....................................................kkkkkkkk......kkcwcmcwcckk...kcmcwccmcwcmck..kccwcmccwcmcck..kmccwcmcwcmcck..kccmcwcccmcwck..kcwcmccwcmcwck..kmccwcmcwcccmk...kkcmcwcmcwkk......kkkkkkkk....................................................", "tanyer": "....................................kkkkkkkk......kkggggggggkk...kggwwwwwwwwggk..kgwwggggggwwgk.kgwwgwwwwwwgwwgkkgwgwwwwwwwwgwgkkgwgwwwwwwwwgwgkkgwwgwwwwwwgwwgk.kgwwggggggwwgk..kggwwwwwwwwggk...kkggggggggkk......kkkkkkkk...................................."}};
+const ICON_RULES = {
+  // önálló tételek (elsőbbséget élveznek)
+  solo: [
+    ['rizsszelet', ['rizsszelet', 'puffasztott', 'rizskeksz', 'rizs szelet', 'kukoricaszelet']],
+    ['whey', ['whey', 'protein', 'feherjepor', 'shake', 'kazein']],
+    ['pirula', ['kreatin', 'vitamin', 'kapszula', 'omega', 'tabletta', 'magnezium', 'cink', 'multivit', 'etrend', 'pezsgotabl']],
+  ],
+  // fő fehérjeforrás
+  main: [
+    ['rantott', ['/rantott(?!a)', 'panir', 'bundaz', 'schnitzel', 'nugget', 'cordon']],
+    ['csirke', ['csirke', 'pulyka', 'szarnyas', 'kacsa', 'liba']],
+    ['hal', ['^hal', 'sullo', 'lazac', 'tonhal', 'ponty', 'harcsa', 'tokehal', 'pisztrang', 'makrela', 'hekk', 'garnela', 'tenger gyumolcs']],
+    ['marha', ['marha', 'steak', 'borju', 'burger', 'bolognai', 'vadas', 'gulyas', 'porkolt', 'daralt']],
+    ['kolbasz', ['kolbasz', 'virsli', 'hurka', 'szalami', 'debreceni', 'wiener']],
+    ['sertes', ['sertes', 'karaj', 'tarja', 'sonka', 'szalonna', 'oldalas', 'bacon', 'disznó', 'diszno']],
+    ['tojas', ['tojas', 'omlett', 'rantotta']],
+  ],
+  // köret
+  side: [
+    ['hasab', ['hasab', 'sultkrumpli', 'sult krumpli', 'fries', 'chips', 'steakburgonya']],
+    ['krumpli', ['krumpli', 'burgonya', 'pure', 'batata']],
+    ['rizs', ['rizs', 'rizz', 'jazmin', 'basmati', 'rizotto']],
+    ['teszta', ['teszta', 'spagetti', 'penne', 'makaroni', 'lasagne', 'nokedli', 'galuska', 'fusilli', 'tagliatelle']],
+    ['kenyer', ['kenyer', 'pirito', 'zsemle', 'kifli', 'bagett', 'tortilla', 'wrap', '^pita', 'szendvics', 'toast', 'bucifli']],
+    ['salata', ['salata', 'zoldseg', 'brokkoli', 'paradicsom', 'uborka', 'paprika', 'spenot', 'kaposzta', 'fozelek', 'zoldbab', 'cukkini']],
+  ],
+  // egyéb önálló
+  other: [
+    ['banan', ['banan']],
+    ['alma', ['alma', 'korte', 'gyumolcs', 'narancs', 'eper', 'szolo', 'barack', 'afonya', 'mandarin', 'kiwi']],
+    ['kave', ['kave', 'espresso', 'cappuccino', 'latte', '^tea']],
+    ['joghurt', ['joghurt', 'turo', 'skyr', 'kefir', 'puding', 'pudding', 'zabkasa', 'muzli', '^zab']],
+    ['sajt', ['sajt', 'mozzarella', 'feta', 'parmezan', 'cottage', 'cheddar', 'gouda', 'trappista']],
+    ['tej', ['tej']],
+  ],
+};
+const iconCache = {};
+function iconURL(name) {
+  if (iconCache[name]) return iconCache[name];
+  const spr = PIX.sprites[name]; if (!spr) return '';
+  const c = document.createElement('canvas'); c.width = c.height = 16;
+  const x = c.getContext('2d');
+  for (let i = 0; i < 256; i++) {
+    const ch = spr[i]; if (ch === '.') continue;
+    x.fillStyle = PIX.pal[ch]; x.fillRect(i % 16, (i / 16) | 0, 1, 1);
+  }
+  return (iconCache[name] = c.toDataURL());
+}
+const plain = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function kwMatch(txt, kw) {
+  if (kw[0] === '/') return new RegExp(kw.slice(1)).test(txt);
+  if (kw[0] === '^') { const k = kw.slice(1); return new RegExp('(^|[^a-z])' + k).test(txt); }
+  return txt.includes(kw);
+}
+const findIcon = (txt, rules) => { for (const [name, kws] of rules) if (kws.some(k => kwMatch(txt, k))) return name; return null; };
+function iconsFor(e) {
+  if (e.ikon) {
+    const list = (Array.isArray(e.ikon) ? e.ikon : [e.ikon]).map(String).filter(n => PIX.sprites[n]).slice(0, 2);
+    if (list.length) return list;
+  }
+  const t = plain(e.nev);
+  const solo = findIcon(t, ICON_RULES.solo); if (solo) return [solo];
+  const main = findIcon(t, ICON_RULES.main), side = findIcon(t, ICON_RULES.side);
+  if (main) return side ? [main, side] : [main];
+  if (side) return [side];
+  return [findIcon(t, ICON_RULES.other) || 'tanyer'];
+}
+function iconHTML(e) {
+  const [a, b] = iconsFor(e);
+  return `<span class="ico"><img src="${iconURL(a)}" alt="${a}" title="${a}">${b ? `<img class="side" src="${iconURL(b)}" alt="${b}" title="${b}">` : ''}</span>`;
+}
+function renderLegend() {
+  $('iconLegend').innerHTML = Object.keys(PIX.sprites).map(n => `<div><img src="${iconURL(n)}" alt=""><code>${n}</code></div>`).join('');
+}
+
+/* ---------- Hozzáadás ---------- */
+function addFromText(text) {
+  const msg = $('addMsg');
+  let t = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+  if (!t) { setMsg(msg, 'Üres a mező.', 'err'); return; }
+  let data;
+  try { data = JSON.parse(t); }
+  catch (e) { setMsg(msg, 'Hibás JSON: ' + e.message, 'err'); return; }
+  const items = Array.isArray(data) ? data : [data];
+  const ids = new Set(state.entries.map(e => e.id));
+  let added = 0; const dup = [], bad = []; let lastDate = null;
+  items.forEach((raw, i) => {
+    const e = normalizeEntry(raw);
+    if (!e || !/^\d{4}-\d{2}-\d{2}$/.test(e.datum) || !e.nev) { bad.push(i + 1); return; }
+    if (!e.id) { let n = 1; do { e.id = `${e.datum}-auto-${Date.now().toString(36)}-${n++}`; } while (ids.has(e.id)); }
+    if (ids.has(e.id)) { dup.push(e.id); return; }
+    ids.add(e.id); state.entries.push(e); added++; lastDate = e.datum;
+  });
+  if (added) { save(); $('jsonIn').value = ''; if (lastDate) selDate = lastDate; renderAll(); }
+  const parts = [];
+  if (added) parts.push(`${added} tétel hozzáadva.`);
+  if (dup.length) parts.push(`Már létező id, kihagyva: ${dup.join(', ')}.`);
+  if (bad.length) parts.push(`Hiányzó/hibás „datum” vagy „nev”, kihagyva (sorszám): ${bad.join(', ')}.`);
+  setMsg(msg, parts.join(' ') || 'Nem került be semmi.', added ? 'ok' : 'err');
+}
+function setMsg(el, text, cls) { el.textContent = text; el.className = 'msg ' + (cls || ''); }
+
+/* ---------- Számítások ---------- */
+const dayEntries = d => state.entries.filter(e => e.datum === d).sort((a, b) => (a.ido || '').localeCompare(b.ido || '') || a.id.localeCompare(b.id));
+function totals(list) {
+  const t = {}; for (const f of FIELDS) t[f.k] = 0;
+  const m = {};
+  for (const e of list) {
+    for (const f of FIELDS) t[f.k] += e[f.k] || 0;
+    for (const [k, v] of Object.entries(e.mikro || {})) m[k] = (m[k] || 0) + v;
+  }
+  return { t, m };
+}
+const goals = () => state.goals[state.mode];
+const maintKcal = () => state.goals.maint.kcal || DEFAULT_GOALS.maint.kcal;
+function dayAgg() {
+  const byDay = {};
+  for (const e of state.entries) {
+    if (!byDay[e.datum]) byDay[e.datum] = { kcal: 0, feherje_g: 0, zsir_g: 0, szenhidrat_g: 0 };
+    const b = byDay[e.datum];
+    b.kcal += e.kcal; b.feherje_g += e.feherje_g; b.zsir_g += e.zsir_g; b.szenhidrat_g += e.szenhidrat_g;
+  }
+  return byDay;
+}
+function category(bal) {
+  const c = state.calThresholds;
+  if (bal < c.blue) return 'blue';
+  if (bal <= c.green) return 'green';
+  if (bal <= c.yellow) return 'yellow';
+  if (bal <= c.orange) return 'orange';
+  return 'red';
+}
+const signed = (v, d = 0) => (v > 0 ? '+' : v < 0 ? '−' : '') + fmt(Math.abs(v), d);
+
+/* ---------- Render ---------- */
+function renderAll() {
+  $('date').value = selDate;
+  const d = parseYmd(selDate);
+  $('dayLabel').textContent = `— ${selDate.replace(/-/g, '.')}. (${['vasárnap','hétfő','kedd','szerda','csütörtök','péntek','szombat'][d.getDay()]})`;
+  document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === state.mode));
+  document.querySelectorAll('#rangeSeg button').forEach(b => b.classList.toggle('on', +b.dataset.n === range));
+  if (selDate.slice(0, 7) !== lastSelMonth) { lastSelMonth = calMonth = selDate.slice(0, 7); }
+  const list = dayEntries(selDate);
+  const { t, m } = totals(list);
+  renderMeals(list, t);
+  renderSummary(t);
+  renderMicro(m);
+  renderGoalsForm();
+  renderHistory();
+}
+
+function renderMeals(list, t) {
+  const w = $('mealsWrap');
+  if (!list.length) { w.innerHTML = '<p class="muted">Erre a napra még nincs bejegyzés.</p>'; return; }
+  const rows = list.map(e => `
+    <tr>
+      <td class="time">${esc(e.ido)}</td>
+      <td class="name"><div class="nm">${iconHTML(e)}<span>${esc(e.nev)}</span></div></td>
+      <td class="m num desk-only">${fmt(e.kcal, 0)}</td>
+      <td class="m num desk-only">${fmt(e.feherje_g)}</td>
+      <td class="m num desk-only">${fmt(e.zsir_g)}</td>
+      <td class="m num desk-only">${fmt(e.szenhidrat_g)}</td>
+      <td class="m macros mobile-only num">${fmt(e.kcal, 0)} kcal · F ${fmt(e.feherje_g)} · Zs ${fmt(e.zsir_g)} · Sz ${fmt(e.szenhidrat_g)} g</td>
+      <td class="act"><button class="del" data-id="${esc(e.id)}" title="Törlés">✕</button></td>
+    </tr>`).join('');
+  w.innerHTML = `
+    <table class="meals">
+      <thead><tr><th class="name">Idő</th><th class="name">Név</th><th>kcal</th><th>Fehérje g</th><th>Zsír g</th><th>Szénhidrát g</th><th></th></tr></thead>
+      <tbody>${rows}</tbody>
+      <tfoot>
+        <tr class="desk-only"><td></td><td class="name">Összesen (${list.length} tétel)</td>
+          <td class="num">${fmt(t.kcal, 0)}</td><td class="num">${fmt(t.feherje_g)}</td><td class="num">${fmt(t.zsir_g)}</td><td class="num">${fmt(t.szenhidrat_g)}</td><td></td></tr>
+        <tr class="mobile-only"><td>Összesen: ${fmt(t.kcal, 0)} kcal · F ${fmt(t.feherje_g)} · Zs ${fmt(t.zsir_g)} · Sz ${fmt(t.szenhidrat_g)} g</td></tr>
+      </tfoot>
+    </table>`;
+}
+
+function barHTML(label, val, goal, unit, type) {
+  const pct = goal > 0 ? (val / goal) * 100 : 0;
+  const rest = goal - val;
+  let cls = '', remCls = '', remTxt;
+  if (goal <= 0) { remTxt = 'nincs cél'; }
+  else if (type === 'min') {
+    if (rest <= 0) { cls = 'done'; remCls = 'done'; remTxt = `✓ cél teljesítve (+${fmt(-rest)} ${unit})`; }
+    else remTxt = `még hátra: ${fmt(rest)} ${unit}`;
+  } else if (type === 'max') {
+    if (rest < 0) { cls = 'over'; remCls = 'over'; remTxt = `maximum felett: +${fmt(-rest)} ${unit}`; }
+    else { if (pct >= 85) cls = 'near'; remTxt = `még belefér: ${fmt(rest)} ${unit} (max)`; }
+  } else {
+    if (rest < 0) { cls = pct > 105 ? 'over' : 'near'; remCls = 'over'; remTxt = `túllépés: +${fmt(-rest)} ${unit}`; }
+    else { if (pct >= 95) cls = 'done'; remTxt = `még hátra: ${fmt(rest)} ${unit}`; }
+  }
+  return `<div>
+    <div class="bar-head"><span>${esc(label)}</span><span class="val">${fmt(val, unit === 'kcal' ? 0 : 1)} / ${fmt(goal, unit === 'kcal' ? 0 : 1)} ${unit} <span class="muted">(${fmt(pct, 0)}%)</span></span></div>
+    <div class="bar"><i class="${cls}" style="width:${Math.min(100, Math.max(0, pct))}%"></i></div>
+    <div class="rem ${remCls}">${remTxt}</div>
+  </div>`;
+}
+
+function renderSummary(t) {
+  const g = goals();
+  $('summary').innerHTML = FIELDS.map(f => barHTML(f.l, t[f.k], g[f.k], f.u, f.type)).join('');
+}
+
+function renderMicro(m) {
+  const keys = [...Object.keys(MICRO_REF), ...Object.keys(m).filter(k => !(k in MICRO_REF)).sort()];
+  $('micro').innerHTML = keys.map(k => {
+    const v = m[k] || 0, u = unitOf(k), ref = MICRO_REF[k];
+    if (ref) {
+      const pct = (v / ref) * 100;
+      const cls = pct >= 100 ? 'done' : '';
+      return `<div>
+        <div class="bar-head"><span>${esc(microLabel(k))}</span><span class="val">${fmt(v, 2)} ${u} <span class="muted">/ ${fmt(ref, 2)} · ${fmt(pct, 0)}%</span></span></div>
+        <div class="bar"><i class="${cls}" style="width:${Math.min(100, pct)}%"></i></div>
+      </div>`;
+    }
+    return `<div><div class="bar-head"><span>${esc(microLabel(k))}</span><span class="val">${fmt(v, 2)} ${u} <span class="muted">(nincs ref.)</span></span></div></div>`;
+  }).join('');
+}
+
+function renderGoalsForm() {
+  const g = goals();
+  $('goalsModeLabel').textContent = '— ' + (state.mode === 'cut' ? 'Cut' : 'Szinttartás');
+  $('goalsForm').innerHTML = FIELDS.map(f => `
+    <label>${f.l}${f.type === 'max' ? ' (max)' : f.type === 'min' ? ' (min)' : ''} [${f.u}]
+      <input type="number" inputmode="decimal" step="any" min="0" data-k="${f.k}" value="${g[f.k]}">
+    </label>`).join('');
+  renderCalForm(state.calThresholds);
+}
+function renderCalForm(c) {
+  $('calForm').innerHTML = CAL_KEYS.map(k => `
+    <label>${CAL_FIELD_LABEL[k]} [kcal]
+      <input type="number" inputmode="decimal" step="any" data-ck="${k}" value="${c[k]}">
+    </label>`).join('');
+  $('maintNote').textContent = `Egyenleg = napi kcal − szinttartó kcal. Szinttartó kcal: ${fmt(maintKcal(), 0)} (a „Szinttartás” mód kalória céljából). ` +
+    `Kék: < kék/zöld · Zöld: kék/zöld … zöld/sárga · Sárga: … sárga/narancs · Narancs: … narancs/piros · Piros: > narancs/piros.`;
+}
+
+/* ---------- Előzmények ---------- */
+function renderHistory() {
+  const byDay = dayAgg();
+  const isCal = state.histView === 'cal';
+  document.querySelectorAll('#viewSeg button').forEach(b => b.classList.toggle('on', b.dataset.view === state.histView));
+  $('rangeSeg').classList.toggle('hidden', isCal);
+  $('chartView').classList.toggle('hidden', isCal);
+  $('calView').classList.toggle('hidden', !isCal);
+  if (isCal) renderCalendar(byDay); else renderChart(byDay);
+}
+
+function renderChart(byDay) {
+  const end = todayStr();
+  const days = [];
+  for (let i = range - 1; i >= 0; i--) days.push(addDays(end, -i));
+  const g = goals();
+  const kcal = days.map(d => byDay[d] ? byDay[d].kcal : null);
+  const prot = days.map(d => byDay[d] ? byDay[d].feherje_g : null);
+  drawBars($('kcalChart'), days, kcal, g.kcal, '#4f9cf7', 0);
+  drawBars($('protChart'), days, prot, g.feherje_g, '#3fbf7f', 0);
+
+  const logged = days.filter(d => byDay[d]);
+  const avg = k => logged.length ? logged.reduce((s, d) => s + byDay[d][k], 0) / logged.length : 0;
+  const a = { kcal: avg('kcal'), p: avg('feherje_g'), z: avg('zsir_g'), s: avg('szenhidrat_g') };
+  $('stats').innerHTML = `
+    <div class="stat"><b>${logged.length}/${range}</b><span>naplózott nap</span></div>
+    <div class="stat"><b>${fmt(a.kcal, 0)}</b><span>átl. kcal (cél ${fmt(g.kcal, 0)})</span></div>
+    <div class="stat"><b>${fmt(a.p)} g</b><span>átl. fehérje (cél ${fmt(g.feherje_g, 0)})</span></div>
+    <div class="stat"><b>${fmt(a.z)} g</b><span>átl. zsír</span></div>
+    <div class="stat"><b>${fmt(a.s)} g</b><span>átl. szénhidrát</span></div>
+    <div class="stat"><b>${logged.length ? (a.kcal - g.kcal > 0 ? '+' : '') + fmt(a.kcal - g.kcal, 0) : '–'}</b><span>átl. eltérés a kcal céltól</span></div>`;
+}
+
+/* ---------- Naptár ---------- */
+const MONTHS = ['január','február','március','április','május','június','július','augusztus','szeptember','október','november','december'];
+const DOW_MON = ['H', 'K', 'Sze', 'Cs', 'P', 'Szo', 'V'];
+const DAY_NAMES = ['vasárnap','hétfő','kedd','szerda','csütörtök','péntek','szombat'];
+let calByDay = {};
+
+function dayInfo(ds) {
+  const b = calByDay[ds];
+  const today = todayStr();
+  const info = { ds, live: ds >= today, isToday: ds === today, future: ds > today };
+  if (b) {
+    info.kcal = Math.round(b.kcal);
+    info.prot = b.feherje_g;
+    info.bal = info.kcal - maintKcal();
+    info.cat = category(info.bal);
+  }
+  return info;
+}
+
+function renderCalendar(byDay) {
+  calByDay = byDay;
+  hideTip();
+  const [y, m] = calMonth.split('-').map(Number);
+  const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7;     // hétfővel kezdődő hét
+  const daysIn = new Date(y, m, 0).getDate();
+  $('calTitle').textContent = `${y}. ${MONTHS[m - 1]}`;
+
+  const st = { blue: 0, green: 0, yellow: 0, orange: 0, red: 0, logged: 0, missing: 0, kcal: 0, bal: 0 };
+  let html = DOW_MON.map(d => `<div class="dow">${d}</div>`).join('') + '<div></div>'.repeat(lead);
+  for (let i = 1; i <= daysIn; i++) {
+    const ds = `${y}-${pad(m)}-${pad(i)}`;
+    const inf = dayInfo(ds);
+    const cls = ['cell', inf.cat ? 'c-' + inf.cat : 'c-none'];
+    if (inf.cat && inf.live) cls.push('live');
+    if (inf.isToday) cls.push('today');
+    if (inf.future) cls.push('future');
+    if (ds === selDate) cls.push('sel');
+    if (!inf.live) {
+      if (inf.cat) { st[inf.cat]++; st.logged++; st.kcal += inf.kcal; st.bal += inf.bal; }
+      else st.missing++;
+    }
+    const aria = inf.cat ? `${ds}: ${inf.kcal} kcal, egyenleg ${signed(inf.bal)} kcal` : `${ds}: nincs adat`;
+    html += `<button type="button" class="${cls.join(' ')}" data-d="${ds}" aria-label="${aria}">
+      <span class="d">${i}</span><span class="k">${inf.cat ? fmt(inf.kcal, 0) + '<span class="u"> kcal</span>' : ''}</span></button>`;
+  }
+  $('cal').innerHTML = html;
+
+  // Jelmagyarázat
+  const c = state.calThresholds;
+  const rng = {
+    blue: `< ${signed(c.blue)}`,
+    green: `${signed(c.blue)} … ${signed(c.green)}`,
+    yellow: `> ${signed(c.green)} … ${signed(c.yellow)}`,
+    orange: `> ${signed(c.yellow)} … ${signed(c.orange)}`,
+    red: `> ${signed(c.orange)}`,
+  };
+  $('calLegend').innerHTML = CAT_ORDER.map(k =>
+    `<span><i class="sw c-${k}"></i>${CAT[k].l}: ${rng[k]} kcal <span class="muted">(${CAT[k].d})</span></span>`).join('') +
+    `<span><i class="sw none"></i>nincs adat</span>` +
+    `<span><i class="sw today"></i>ma — halványabb, amíg a nap tart</span>` +
+    `<span class="muted">Szinttartó: ${fmt(maintKcal(), 0)} kcal</span>`;
+
+  // Havi statisztika (csak a lezárt napok: a mai és jövőbeli napok nélkül)
+  const n = st.logged;
+  const avgK = n ? st.kcal / n : 0, avgB = n ? st.bal / n : 0;
+  const fatKg = st.bal / KCAL_PER_KG_FAT;
+  $('calStatsTitle').textContent = `Havi statisztika — ${MONTHS[m - 1]} (lezárt napok; a mai nap nem számít bele)`;
+  $('calStats').innerHTML =
+    CAT_ORDER.map(k => `<div class="stat cat c-${k}"><b>${st[k]}</b><span>${CAT[k].l.toLowerCase()} nap</span></div>`).join('') +
+    `<div class="stat"><b>${n}</b><span>naplózott nap${st.missing ? ` (${st.missing} adat nélkül)` : ''}</span></div>
+    <div class="stat"><b>${n ? fmt(avgK, 0) : '–'}</b><span>átl. napi kcal</span></div>
+    <div class="stat"><b>${n ? signed(avgB) : '–'}</b><span>átl. egyenleg (kcal)</span></div>
+    <div class="stat"><b>${n ? signed(st.bal) : '–'}</b><span>összes egyenleg (kcal)</span></div>
+    <div class="stat"><b>${n ? signed(fatKg, 2) + ' kg' : '–'}</b><span>becsült zsírváltozás (÷ ${fmt(KCAL_PER_KG_FAT, 0)})</span></div>`;
+}
+
+/* Tooltip */
+let lastPtr = 'mouse', tipFor = null;
+function showTip(cell) {
+  const inf = dayInfo(cell.dataset.d);
+  const d = parseYmd(inf.ds);
+  const tip = $('calTip');
+  let body;
+  if (inf.cat) {
+    body = `<div class="tr"><span>Kalória</span><span>${fmt(inf.kcal, 0)} kcal</span></div>
+      <div class="tr"><span>Fehérje</span><span>${fmt(inf.prot)} g</span></div>
+      <div class="tr"><span>Egyenleg</span><span>${signed(inf.bal)} kcal</span></div>
+      <div class="tr"><span><i class="sw c-${inf.cat}" style="vertical-align:-2px"></i> ${CAT[inf.cat].l}</span><span class="muted">${CAT[inf.cat].d}</span></div>`;
+  } else body = `<div class="muted">Nincs adat erre a napra.</div>`;
+  if (inf.isToday) body += `<div class="hint">A nap még tart — az érték változhat.</div>`;
+  if (lastPtr === 'touch') body += `<div class="hint">Koppints újra a napi nézethez.</div>`;
+  tip.innerHTML = `<b>${inf.ds.replace(/-/g, '.')}. ${DAY_NAMES[d.getDay()]}</b>${body}`;
+  tip.hidden = false;
+  tipFor = inf.ds;
+  const r = cell.getBoundingClientRect(), t = tip.getBoundingClientRect();
+  let left = r.left + r.width / 2 - t.width / 2;
+  left = Math.max(6, Math.min(left, window.innerWidth - t.width - 6));
+  let top = r.top - t.height - 8;
+  if (top < 60) top = r.bottom + 8;
+  tip.style.left = left + 'px'; tip.style.top = top + 'px';
+}
+function hideTip() { $('calTip').hidden = true; tipFor = null; }
+
+function goToDay(ds) {
+  hideTip();
+  selDate = ds;
+  renderAll();
+  $('mealsCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function drawBars(cv, days, vals, goal, color) {
+  const dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth, H = cv.clientHeight;
+  if (!W) return;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const c = cv.getContext('2d');
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, W, H);
+  const padL = 40, padR = 8, padT = 10, padB = 22;
+  const cw = W - padL - padR, ch = H - padT - padB;
+  const maxV = Math.max(goal || 0, ...vals.map(v => v || 0)) * 1.1 || 1;
+  const y = v => padT + ch - (v / maxV) * ch;
+
+  // rács + tengely címkék
+  c.font = '11px system-ui, sans-serif';
+  c.fillStyle = '#8b95a3'; c.strokeStyle = '#2e3540'; c.lineWidth = 1;
+  c.textAlign = 'right'; c.textBaseline = 'middle';
+  const step = niceStep(maxV / 4);
+  for (let v = 0; v <= maxV; v += step) {
+    const yy = Math.round(y(v)) + .5;
+    c.beginPath(); c.moveTo(padL, yy); c.lineTo(W - padR, yy); c.stroke();
+    c.fillText(Math.round(v).toLocaleString('hu-HU'), padL - 6, yy);
+  }
+
+  // oszlopok
+  const n = days.length, slot = cw / n, bw = Math.max(2, Math.min(36, slot * 0.7));
+  const today = todayStr();
+  c.textAlign = 'center'; c.textBaseline = 'top';
+  days.forEach((d, i) => {
+    const x = padL + slot * i + (slot - bw) / 2;
+    const v = vals[i];
+    if (v != null) {
+      const over = goal && v > goal;
+      c.fillStyle = d === selDate ? '#ffffff' : color;
+      c.globalAlpha = over && color === '#4f9cf7' ? 1 : .9;
+      if (over && color === '#4f9cf7') c.fillStyle = d === selDate ? '#ffd0d0' : '#ef5b5b';
+      const top = y(v), h = padT + ch - top;
+      roundRect(c, x, top, bw, Math.max(h, 1), Math.min(4, bw / 2));
+      c.globalAlpha = 1;
+      if (n <= 7) {
+        c.fillStyle = '#e6e9ee'; c.textBaseline = 'bottom';
+        c.fillText(Math.round(v).toLocaleString('hu-HU'), x + bw / 2, top - 2);
+        c.textBaseline = 'top';
+      }
+    }
+    const every = n <= 7 ? 1 : 5;
+    if ((n - 1 - i) % every === 0) {
+      const dd = parseYmd(d);
+      c.fillStyle = d === today ? '#e6e9ee' : '#8b95a3';
+      c.fillText(n <= 7 ? `${DOW[dd.getDay()]} ${dd.getDate()}.` : `${pad(dd.getMonth() + 1)}.${pad(dd.getDate())}.`, padL + slot * i + slot / 2, H - padB + 6);
+    }
+  });
+
+  // cél vonal
+  if (goal) {
+    const gy = Math.round(y(goal)) + .5;
+    c.save(); c.setLineDash([5, 4]); c.strokeStyle = '#f0a640'; c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(padL, gy); c.lineTo(W - padR, gy); c.stroke(); c.restore();
+  }
+}
+function niceStep(raw) {
+  const p = 10 ** Math.floor(Math.log10(raw || 1)), r = raw / p;
+  return (r <= 1 ? 1 : r <= 2 ? 2 : r <= 5 ? 5 : 10) * p;
+}
+function roundRect(c, x, y, w, h, r) {
+  r = Math.min(r, h);
+  c.beginPath();
+  c.moveTo(x, y + h); c.lineTo(x, y + r); c.quadraticCurveTo(x, y, x + r, y);
+  c.lineTo(x + w - r, y); c.quadraticCurveTo(x + w, y, x + w, y + r); c.lineTo(x + w, y + h);
+  c.closePath(); c.fill();
+}
+
+/* ---------- Export / Import ---------- */
+function exportData() {
+  const blob = new Blob([JSON.stringify({ app: 'kajanaplo', exported: new Date().toISOString(), ...state }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `kajanaplo-${todayStr()}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  setMsg($('ioMsg'), `Exportálva: ${state.entries.length} tétel.`, 'ok');
+}
+function importData(file) {
+  const r = new FileReader();
+  r.onload = () => {
+    let data;
+    try { data = JSON.parse(r.result); } catch (e) { setMsg($('ioMsg'), 'Hibás JSON fájl: ' + e.message, 'err'); return; }
+    if (Array.isArray(data) || (data && !data.entries && data.datum)) {
+      $('jsonIn').value = JSON.stringify(data);
+      addFromText($('jsonIn').value);
+      setMsg($('ioMsg'), $('addMsg').textContent, $('addMsg').classList.contains('ok') ? 'ok' : 'err');
+      return;
+    }
+    if (!data || !Array.isArray(data.entries)) { setMsg($('ioMsg'), 'A fájl nem kajanapló mentés (hiányzik az „entries” tömb).', 'err'); return; }
+    if (!confirm(`Import: ${data.entries.length} tétel. Felülírja a jelenlegi ${state.entries.length} tételt és a célokat?`)) return;
+    state = normalizeState(data);
+    save(); renderAll();
+    setMsg($('ioMsg'), `Importálva: ${state.entries.length} tétel.`, 'ok');
+  };
+  r.readAsText(file);
+}
+
+/* ---------- Események ---------- */
+$('addBtn').onclick = () => addFromText($('jsonIn').value);
+$('jsonIn').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) addFromText($('jsonIn').value); });
+$('clearIn').onclick = () => { $('jsonIn').value = ''; setMsg($('addMsg'), ''); };
+$('date').onchange = e => { if (e.target.value) { selDate = e.target.value; renderAll(); } };
+$('prevDay').onclick = () => { selDate = addDays(selDate, -1); renderAll(); };
+$('nextDay').onclick = () => { selDate = addDays(selDate, 1); renderAll(); };
+$('todayBtn').onclick = () => { selDate = todayStr(); renderAll(); };
+$('mealsWrap').addEventListener('click', e => {
+  const b = e.target.closest('button.del'); if (!b) return;
+  const entry = state.entries.find(x => x.id === b.dataset.id);
+  if (!entry || !confirm(`Törlöd? ${entry.ido} – ${entry.nev}`)) return;
+  state.entries = state.entries.filter(x => x.id !== b.dataset.id);
+  save(); renderAll();
+});
+$('modeSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  state.mode = b.dataset.mode; save(); renderAll();
+});
+$('rangeSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  range = +b.dataset.n; renderAll();
+});
+$('saveGoals').onclick = () => {
+  const cal = {};
+  for (const i of $('calForm').querySelectorAll('input')) {
+    const v = parseFloat(String(i.value).replace(',', '.'));
+    if (!Number.isFinite(v)) { setMsg($('goalsMsg'), `Hiányzó vagy hibás színhatár: ${CAL_FIELD_LABEL[i.dataset.ck]}.`, 'err'); return; }
+    cal[i.dataset.ck] = v;
+  }
+  if (!calAscending(cal)) { setMsg($('goalsMsg'), 'A színhatároknak növekvő sorrendben kell lenniük (kék/zöld ≤ zöld/sárga ≤ sárga/narancs ≤ narancs/piros).', 'err'); return; }
+  const g = goals();
+  $('goalsForm').querySelectorAll('input').forEach(i => { g[i.dataset.k] = Math.max(0, num(i.value)); });
+  state.calThresholds = cal;
+  save(); renderAll(); setMsg($('goalsMsg'), 'Célok és színhatárok elmentve.', 'ok');
+};
+$('resetCal').onclick = () => {
+  renderCalForm(DEFAULT_CAL);
+  setMsg($('goalsMsg'), 'Alapértelmezett színhatárok betöltve — a „Mentés” gombbal véglegesítheted.', '');
+};
+$('viewSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  state.histView = b.dataset.view; save(); renderHistory();
+});
+const shiftMonth = n => { const [y, m] = calMonth.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); calMonth = ymd(d).slice(0, 7); renderHistory(); };
+$('calPrev').onclick = () => shiftMonth(-1);
+$('calNext').onclick = () => shiftMonth(1);
+$('calTitle').onclick = () => { calMonth = todayStr().slice(0, 7); renderHistory(); };
+(() => {
+  const cal = $('cal');
+  cal.addEventListener('pointerdown', e => { lastPtr = e.pointerType || 'mouse'; });
+  cal.addEventListener('keydown', () => { lastPtr = 'key'; });
+  cal.addEventListener('pointerover', e => {
+    if (e.pointerType === 'touch') return;
+    const c = e.target.closest('.cell'); if (c) { lastPtr = 'mouse'; showTip(c); }
+  });
+  cal.addEventListener('pointerout', e => {
+    if (e.pointerType === 'touch') return;
+    const to = e.relatedTarget; if (!(to && to.closest && to.closest('#cal .cell'))) hideTip();
+  });
+  cal.addEventListener('focusin', e => { const c = e.target.closest('.cell'); if (c && lastPtr === 'key') showTip(c); });
+  cal.addEventListener('focusout', () => { if (lastPtr === 'key') hideTip(); });
+  cal.addEventListener('click', e => {
+    const c = e.target.closest('.cell'); if (!c) return;
+    // Érintésnél az első koppintás csak a tooltipet mutatja, a második nyitja meg a napot.
+    if (lastPtr === 'touch' && tipFor !== c.dataset.d) { showTip(c); return; }
+    goToDay(c.dataset.d);
+  });
+  document.addEventListener('pointerdown', e => { if (!e.target.closest('#cal')) hideTip(); });
+  window.addEventListener('scroll', hideTip, { passive: true });
+})();
+// A „mai nap” kiemelés frissítése éjfélkor és visszatéréskor.
+(function midnight() {
+  const n = new Date(), next = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 0, 0, 5);
+  setTimeout(() => { renderHistory(); midnight(); }, next - n);
+})();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) renderHistory(); });
+$('resetGoals').onclick = () => {
+  if (!confirm('Visszaállítod az aktuális mód alapértelmezett céljait?')) return;
+  state.goals[state.mode] = clone(DEFAULT_GOALS[state.mode]);
+  save(); renderAll(); setMsg($('goalsMsg'), 'Alapértékek visszaállítva.', 'ok');
+};
+$('exportBtn').onclick = exportData;
+$('importFile').onchange = e => { const f = e.target.files[0]; if (f) importData(f); e.target.value = ''; };
+let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(renderHistory, 150); });
+window.addEventListener('storage', e => { if (e.key === KEY) { state = load(); renderAll(); } });
+
+renderLegend();
+renderAll();
+})();
+</script>
+</body>
+</html>
