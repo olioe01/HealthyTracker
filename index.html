@@ -324,7 +324,7 @@
       <button id="exportAllBtn">⬇ Export: összes profil</button>
       <label class="btn">⬆ Import fájlból<input type="file" id="importFile" accept=".json,application/json" class="hidden"></label>
     </div>
-    <p class="muted" style="font-size:12px;margin:10px 0 0">Profil-mentés importjakor az azonos nevű profil felülíródik, a többi új profilként jön létre (megerősítés után). Régi (profil nélküli) mentés az aktív profilba kerül. Ha a fájl csak étkezések tömbje, azokat hozzáadja (duplikált id-k kihagyva; a „profil” mező itt is működik).</p>
+    <p class="muted" style="font-size:12px;margin:10px 0 0">Profil-mentés importjakor az azonos nevű profil felülíródik, a többi új profilként jön létre (megerősítés után). Régi (profil nélküli) mentés az aktív profilba kerül. Ha a fájl csak étkezések tömbje, azokat hozzáadja; a már létező id-jű tételeket felülírja a fájlbeli értékekkel (a „profil” mező itt is működik).</p>
     <div class="msg" id="ioMsg"></div>
   </section>
 </main>
@@ -402,20 +402,25 @@ const SCORE_CAT = {
 const SCORE_ORDER = ['dg', 'g', 'lg', 'y', 'o', 'r', 's'];
 const SCORE_RANGE = { dg: '≥ +3', g: '+2', lg: '+1', y: '0', o: '−1', r: '≤ −2', s: 'kis kcal' };
 
-// Napi referenciaértékek felnőttekre, nemenként (D-A-CH ajánlások alapján, kerekítve).
+// Napi referenciaértékek felnőttekre, nemenként. Szám = ajánlott bevitel (min.);
+// { ref, ul } = ajánlott + tolerálható felső határ; { max } = ennél ne legyen több (pl. nátrium).
 const MICRO_REFS = {
-  m: { c_vit_mg: 110, d_vit_ug: 20, e_vit_mg: 14, k_vit_ug: 70, a_vit_ug: 850, b1_mg: 1.2, b2_mg: 1.4, b3_mg: 16,
-       b6_mg: 1.6, b9_ug: 300, b12_ug: 4, kalcium_mg: 1000, kalium_mg: 4000, magnezium_mg: 350,
-       vas_mg: 11, cink_mg: 14, szelen_ug: 70, jod_ug: 150 },
-  f: { c_vit_mg: 95, d_vit_ug: 20, e_vit_mg: 12, k_vit_ug: 60, a_vit_ug: 700, b1_mg: 1.0, b2_mg: 1.1, b3_mg: 13,
-       b6_mg: 1.4, b9_ug: 300, b12_ug: 4, kalcium_mg: 1000, kalium_mg: 4000, magnezium_mg: 300,
-       vas_mg: 16, cink_mg: 8, szelen_ug: 60, jod_ug: 150 },
+  m: { c_vit_mg: 110, d_vit_ug: 15, e_vit_mg: 14, k_vit_ug: 120, a_vit_ug: { ref: 800, ul: 3000 },
+       b1_mg: 1.2, b2_mg: 1.4, b3_mg: 16, b5_mg: 5, b6_mg: 1.6, folat_ug: 400, b12_ug: 4, kolin_mg: 550,
+       kalcium_mg: 1000, foszfor_mg: 700, kalium_mg: 4000, magnezium_mg: 350, natrium_mg: { max: 2000 },
+       vas_mg: 8, cink_mg: 11, rez_mg: 0.9, mangan_mg: 2.3, szelen_ug: 55, jod_ug: 150 },
+  f: { c_vit_mg: 95, d_vit_ug: 15, e_vit_mg: 12, k_vit_ug: 90, a_vit_ug: { ref: 700, ul: 3000 },
+       b1_mg: 1.1, b2_mg: 1.1, b3_mg: 13, b5_mg: 5, b6_mg: 1.4, folat_ug: 400, b12_ug: 4, kolin_mg: 425,
+       kalcium_mg: 1000, foszfor_mg: 700, kalium_mg: 4000, magnezium_mg: 300, natrium_mg: { max: 2000 },
+       vas_mg: 16, cink_mg: 8, rez_mg: 0.9, mangan_mg: 1.8, szelen_ug: 55, jod_ug: 150 },
 };
+const MICRO_ALIAS = { b9_ug: 'folat_ug' };   // régi kulcs → új kulcs
 const MICRO_LABEL = {
   c_vit_mg: 'C-vitamin', d_vit_ug: 'D-vitamin', e_vit_mg: 'E-vitamin', k_vit_ug: 'K-vitamin',
   a_vit_ug: 'A-vitamin', b1_mg: 'B1 (tiamin)', b2_mg: 'B2 (riboflavin)', b3_mg: 'B3 (niacin)',
-  b6_mg: 'B6', b9_ug: 'B9 (folát)', b12_ug: 'B12', kalcium_mg: 'Kalcium', kalium_mg: 'Kálium',
-  magnezium_mg: 'Magnézium', vas_mg: 'Vas', cink_mg: 'Cink', natrium_mg: 'Nátrium',
+  b5_mg: 'B5 (pantoténsav)', b6_mg: 'B6', folat_ug: 'Folát (B9)', b12_ug: 'B12', kolin_mg: 'Kolin',
+  kalcium_mg: 'Kalcium', kalium_mg: 'Kálium', magnezium_mg: 'Magnézium', vas_mg: 'Vas', cink_mg: 'Cink',
+  natrium_mg: 'Nátrium', rez_mg: 'Réz', mangan_mg: 'Mangán',
   epa_mg: 'EPA', dha_mg: 'DHA', szelen_ug: 'Szelén', jod_ug: 'Jód', foszfor_mg: 'Foszfor',
 };
 
@@ -623,7 +628,10 @@ function normalizeEntry(o) {
   if (typeof o.ikon === 'string' && o.ikon) e.ikon = o.ikon;
   else if (Array.isArray(o.ikon) && o.ikon.length) e.ikon = o.ikon.map(String);
   e.mikro = {};
-  if (o.mikro && typeof o.mikro === 'object') for (const [k, v] of Object.entries(o.mikro)) e.mikro[k] = num(v);
+  if (o.mikro && typeof o.mikro === 'object') for (const [k0, v] of Object.entries(o.mikro)) {
+    const k = MICRO_ALIAS[k0] || k0;
+    e.mikro[k] = (e.mikro[k] || 0) + num(v);
+  }
   // Opcionális értékelési mezők
   const isNum = v => v != null && v !== '' && Number.isFinite(typeof v === 'string' ? parseFloat(v.replace(',', '.')) : Number(v));
   if (isNum(o.hozzaadott_cukor_g)) e.hozzaadott_cukor_g = Math.max(0, num(o.hozzaadott_cukor_g));
@@ -762,11 +770,11 @@ function addFromText(text) {
   const target = id => {
     if (!targets.has(id)) {
       const st = id === idx.active ? state : loadProfile(id);
-      targets.set(id, { st, name: st.profile.name, ids: new Set(st.entries.map(e => e.id)), added: 0 });
+      targets.set(id, { st, name: st.profile.name, ids: new Set(st.entries.map(e => e.id)), added: 0, updated: 0 });
     }
     return targets.get(id);
   };
-  const dup = [], bad = [], unknown = {}; let lastDate = null;
+  const bad = [], unknown = {}; let lastDate = null;
   items.forEach((raw, i) => {
     let tid = idx.active;
     if (raw && typeof raw === 'object' && raw.profil != null && String(raw.profil).trim()) {
@@ -778,19 +786,21 @@ function addFromText(text) {
     if (!e || !/^\d{4}-\d{2}-\d{2}$/.test(e.datum) || !e.nev) { bad.push(i + 1); return; }
     const t = target(tid);
     if (!e.id) { let n = 1; do { e.id = `${e.datum}-auto-${Date.now().toString(36)}-${n++}`; } while (t.ids.has(e.id)); }
-    if (t.ids.has(e.id)) { dup.push(e.id); return; }
-    t.ids.add(e.id); t.st.entries.push(e); t.added++;
+    // Upsert: létező id → a régi tétel felülíródik (pl. javított értékek), különben új tétel.
+    const at = t.st.entries.findIndex(x => x.id === e.id);
+    if (at >= 0) { t.st.entries[at] = e; t.updated++; }
+    else { t.ids.add(e.id); t.st.entries.push(e); t.added++; }
     if (tid === idx.active) lastDate = e.datum;
   });
   let added = 0;
   const parts = [];
   for (const [id, t] of targets) {
-    if (!t.added) continue;
-    save(t.st, id); added += t.added;
-    parts.push(id === idx.active ? `${t.added} tétel hozzáadva (${t.name}).` : `${t.added} tétel → „${t.name}” profil.`);
+    if (!t.added && !t.updated) continue;
+    save(t.st, id); added += t.added + t.updated;
+    const what = [t.added ? `${t.added} új` : '', t.updated ? `${t.updated} frissítve` : ''].filter(Boolean).join(', ');
+    parts.push(id === idx.active ? `${what} (${t.name}).` : `${what} → „${t.name}” profil.`);
   }
   if (added) { $('jsonIn').value = ''; if (lastDate) selDate = lastDate; renderAll(); }
-  if (dup.length) parts.push(`Már létező id, kihagyva: ${dup.join(', ')}.`);
   if (bad.length) parts.push(`Hiányzó/hibás „datum” vagy „nev”, kihagyva (sorszám): ${bad.join(', ')}.`);
   const unk = Object.entries(unknown);
   if (unk.length) parts.push(`Nincs ilyen nevű profil, kihagyva: ${unk.map(([n, c]) => `„${n}” (${c} tétel)`).join(', ')}.`);
@@ -929,15 +939,27 @@ function renderSummary(t, list) {
 function renderMicro(m) {
   const REF = microRef();
   const keys = [...Object.keys(REF), ...Object.keys(m).filter(k => !(k in REF)).sort()];
-  $('microNote').textContent = `Referenciaérték: felnőtt ${state.profile.sex === 'f' ? 'nő' : 'férfi'} (D-A-CH ajánlás alapján, kerekítve). Ahol nincs referencia, csak az összeg látszik.`;
+  $('microNote').textContent = `Referenciaérték: felnőtt ${state.profile.sex === 'f' ? 'nő' : 'férfi'}. „max” = ennél ne legyen több; „UL” = tolerálható felső határ. Ahol nincs referencia, csak az összeg látszik.`;
   $('micro').innerHTML = keys.map(k => {
-    const v = m[k] || 0, u = unitOf(k), ref = REF[k];
+    const v = m[k] || 0, u = unitOf(k), r = REF[k];
+    if (r && typeof r === 'object' && r.max) {   // felső korlát (pl. nátrium)
+      const pct = (v / r.max) * 100;
+      const cls = pct > 100 ? 'over' : pct >= 85 ? 'near' : '';
+      return `<div>
+        <div class="bar-head"><span>${esc(microLabel(k))}</span><span class="val">${fmt(v, 2)} ${u} <span class="muted">/ max ${fmt(r.max, 2)} · ${fmt(pct, 0)}%</span></span></div>
+        <div class="bar"><i class="${cls}" style="width:${Math.min(100, pct)}%"></i></div>
+        ${pct > 100 ? `<div class="rem over">maximum felett: +${fmt(v - r.max, 1)} ${u}</div>` : ''}
+      </div>`;
+    }
+    const ref = r && typeof r === 'object' ? r.ref : r, ul = r && typeof r === 'object' ? r.ul : null;
     if (ref) {
       const pct = (v / ref) * 100;
-      const cls = pct >= 100 ? 'done' : '';
+      const overUl = ul && v > ul;
+      const cls = overUl ? 'over' : pct >= 100 ? 'done' : '';
       return `<div>
-        <div class="bar-head"><span>${esc(microLabel(k))}</span><span class="val">${fmt(v, 2)} ${u} <span class="muted">/ ${fmt(ref, 2)} · ${fmt(pct, 0)}%</span></span></div>
+        <div class="bar-head"><span>${esc(microLabel(k))}</span><span class="val">${fmt(v, 2)} ${u} <span class="muted">/ ${fmt(ref, 2)} · ${fmt(pct, 0)}%${ul ? ` · UL ${fmt(ul, 0)}` : ''}</span></span></div>
         <div class="bar"><i class="${cls}" style="width:${Math.min(100, pct)}%"></i></div>
+        ${overUl ? `<div class="rem over">felső határ (UL) felett: +${fmt(v - ul, 1)} ${u}</div>` : ''}
       </div>`;
     }
     return `<div><div class="bar-head"><span>${esc(microLabel(k))}</span><span class="val">${fmt(v, 2)} ${u} <span class="muted">(nincs ref.)</span></span></div></div>`;
