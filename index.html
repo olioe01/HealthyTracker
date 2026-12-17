@@ -145,12 +145,38 @@
   #calTip .tr { display: flex; justify-content: space-between; gap: 14px; font-variant-numeric: tabular-nums; }
   #calTip .hint { color: var(--muted); font-size: 12px; margin-top: 4px; }
   h3.sub { font-size: 13px; color: var(--muted); font-weight: 600; margin: 16px 0 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  #mealsCard { scroll-margin-top: 70px; }
+  #mealsCard, #profileCard { scroll-margin-top: 110px; }
+
+  /* Profilok */
+  select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+    padding: 7px 8px; font: inherit; min-height: 38px; color-scheme: dark; }
+  select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .profbar { display: flex; gap: 6px; align-items: center; }
+  .profbar select { max-width: 180px; font-weight: 600; }
+  .goals-grid select { width: 100%; }
+  .gf { display: grid; gap: 3px; font-size: 13px; color: var(--muted); align-content: start; }
+  .gf .gin { display: flex; gap: 4px; }
+  .gf .gin input { flex: 1; min-width: 0; }
+  .gf input.ovr { border-color: var(--warn); }
+  .gf .hint { font-size: 11px; }
+  .gf .hint.ovr { color: var(--warn); }
+  button.auto { min-height: 0; padding: 2px 7px; font-size: 12px; color: var(--warn); border-color: var(--warn); }
+  button.danger { color: var(--bad); border-color: var(--bad); background: transparent; }
+  button.danger:hover { background: rgba(239, 91, 91, .12); }
+  .calc { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin-top: 12px; }
+  .wlist { list-style: none; margin: 8px 0 0; padding: 0; max-height: 220px; overflow: auto; font-size: 14px; }
+  .wlist li { display: flex; align-items: center; gap: 10px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+  .wlist li span:first-child { color: var(--muted); min-width: 92px; }
+  .wlist li .sp { flex: 1; }
 </style>
 </head>
 <body>
 <header>
   <h1>🍽️ Kajanapló</h1>
+  <div class="profbar">
+    <select id="profileSel" title="Aktív profil" aria-label="Aktív profil"></select>
+    <button id="newProfile" class="small" title="Új profil létrehozása">＋ Új profil</button>
+  </div>
   <div class="datebar">
     <button id="prevDay" title="Előző nap">◀</button>
     <input type="date" id="date">
@@ -161,8 +187,8 @@
 
 <main>
   <section class="card wide">
-    <h2>Étkezés hozzáadása (JSON)</h2>
-    <textarea id="jsonIn" placeholder='{"id":"2026-12-17-10","datum":"2026-12-17","ido":"18:00","nev":"...","kcal":0,"feherje_g":0, ...}  — egy objektum vagy tömb'></textarea>
+    <h2>Étkezés hozzáadása (JSON) <span class="muted" id="addTarget" style="text-transform:none;letter-spacing:0"></span></h2>
+    <textarea id="jsonIn" placeholder='{"id":"2026-12-17-10","datum":"2026-12-17","ido":"18:00","nev":"...","kcal":0,"feherje_g":0, ...}  — egy objektum vagy tömb. Opcionális "profil":"Név" mező: abba a profilba kerül.'></textarea>
     <div class="row" style="margin-top:8px">
       <button class="primary" id="addBtn">Hozzáadás</button>
       <button id="clearIn">Törlés</button>
@@ -181,7 +207,7 @@
 
   <section class="card">
     <h2>Napi összesítő <span class="sp"></span>
-      <span class="seg" id="modeSeg"><button data-mode="cut">Cut</button><button data-mode="maint">Szinttartás</button></span>
+      <span class="seg" id="modeSeg"><button data-mode="cut">Cut</button><button data-mode="maint">Szinttartás</button><button data-mode="bulk">Tömegelés</button></span>
     </h2>
     <div class="bars" id="summary"></div>
   </section>
@@ -189,7 +215,7 @@
   <section class="card">
     <h2>Mikrotápanyagok</h2>
     <div class="micro-grid" id="micro"></div>
-    <p class="muted" style="font-size:12px;margin:10px 0 0">Referenciaérték: felnőtt férfi. Ahol nincs referencia, csak az összeg látszik.</p>
+    <p class="muted" style="font-size:12px;margin:10px 0 0" id="microNote"></p>
   </section>
 
   <section class="card wide">
@@ -217,15 +243,52 @@
     </div>
   </section>
 
+  <section class="card" id="profileCard">
+    <h2>Profil <span class="muted" id="profileLabel" style="text-transform:none;letter-spacing:0"></span></h2>
+    <div class="goals-grid" id="profileForm">
+      <label class="gf">Név <input type="text" id="pf_name" maxlength="40" autocomplete="off"></label>
+      <label class="gf">Nem <select id="pf_sex"><option value="m">Férfi</option><option value="f">Nő</option></select></label>
+      <label class="gf">Életkor [év] <input type="number" id="pf_age" inputmode="numeric" step="1" min="10" max="120"></label>
+      <label class="gf">Magasság [cm] <input type="number" id="pf_height" inputmode="decimal" step="any" min="100" max="250"></label>
+      <label class="gf">Testsúly [kg] <input type="number" id="pf_weight" inputmode="decimal" step="0.1" min="25" max="400"></label>
+      <label class="gf">Aktivitás <select id="pf_activity"></select></label>
+      <label class="gf">Cél <select id="pf_goal"><option value="cut">Cut (−475 kcal)</option><option value="maint">Szinttartás</option><option value="bulk">Tömegelés (+300 kcal)</option></select></label>
+    </div>
+    <div class="calc" id="profileCalc"></div>
+    <div class="row" style="margin-top:10px">
+      <button class="primary" id="saveProfile">Mentés</button>
+      <span class="sp" style="flex:1"></span>
+      <button class="danger" id="deleteProfile">Profil törlése</button>
+    </div>
+    <div class="msg" id="profileMsg"></div>
+  </section>
+
+  <section class="card" id="weightCard">
+    <h2>Testsúlynapló <span class="sp"></span>
+      <span class="seg" id="wRangeSeg"><button data-n="30">30 nap</button><button data-n="90">90 nap</button><button data-n="0">Mind</button></span>
+    </h2>
+    <div class="row">
+      <input type="date" id="wDate">
+      <input type="number" id="wKg" inputmode="decimal" step="0.1" min="25" max="400" placeholder="kg" style="width:90px">
+      <button class="primary" id="wAdd">Rögzítés</button>
+    </div>
+    <div class="msg" id="wMsg"></div>
+    <div class="chart-title">Testsúly (kg) — pontok: mérések, vonal: 7 napos mozgóátlag</div>
+    <canvas id="weightChart" style="height:180px"></canvas>
+    <div class="stats" id="wStats"></div>
+    <details class="legend"><summary>Bejegyzések</summary><ul class="wlist" id="wList"></ul></details>
+  </section>
+
   <section class="card">
     <h2>Célok szerkesztése <span class="muted" id="goalsModeLabel" style="text-transform:none;letter-spacing:0"></span></h2>
+    <p class="muted" style="font-size:12px;margin:0 0 8px">Automatikusan számolva a profilból. Egy mező átírásával kézi értéket adsz meg; az „auto” gomb visszaállítja.</p>
     <div class="goals-grid" id="goalsForm"></div>
     <h3 class="sub">Naptár színhatárok (kcal egyenleg) <span class="sp" style="flex:1"></span><button class="small" id="resetCal" type="button">Alaphelyzet</button></h3>
     <div class="goals-grid" id="calForm"></div>
     <p class="muted" style="font-size:12px;margin:8px 0 0" id="maintNote"></p>
     <div class="row" style="margin-top:10px">
       <button class="primary" id="saveGoals">Mentés</button>
-      <button id="resetGoals">Alapértékek</button>
+      <button id="resetGoals">Mind auto</button>
     </div>
     <div class="msg" id="goalsMsg"></div>
   </section>
@@ -233,10 +296,11 @@
   <section class="card">
     <h2>Biztonsági mentés</h2>
     <div class="row">
-      <button id="exportBtn">⬇ Export (JSON fájl)</button>
+      <button id="exportBtn">⬇ Export: aktív profil</button>
+      <button id="exportAllBtn">⬇ Export: összes profil</button>
       <label class="btn">⬆ Import fájlból<input type="file" id="importFile" accept=".json,application/json" class="hidden"></label>
     </div>
-    <p class="muted" style="font-size:12px;margin:10px 0 0">Az import teljes mentés esetén felülírja a jelenlegi adatokat (megerősítés után). Ha a fájl csak étkezések tömbje, azokat hozzáadja (duplikált id-k kihagyva).</p>
+    <p class="muted" style="font-size:12px;margin:10px 0 0">Profil-mentés importjakor az azonos nevű profil felülíródik, a többi új profilként jön létre (megerősítés után). Régi (profil nélküli) mentés az aktív profilba kerül. Ha a fájl csak étkezések tömbje, azokat hozzáadja (duplikált id-k kihagyva; a „profil” mező itt is működik).</p>
     <div class="msg" id="ioMsg"></div>
   </section>
 </main>
@@ -246,7 +310,10 @@
 (() => {
 'use strict';
 
-const KEY = 'kajanaplo_v1';
+const IDX_KEY = 'kajanaplo_profiles';     // { version, active, profiles: [{ id, name }] }
+const P_PREFIX = 'kajanaplo_p_';           // + profil-azonosító → az adott profil teljes állapota
+const LEGACY_KEY = 'kajanaplo_v1';         // profilok előtti adatok (migráció után érintetlenül marad, biztonsági másolatként)
+const pkey = id => P_PREFIX + id;
 
 const FIELDS = [
   { k: 'kcal',         l: 'Kalória',       u: 'kcal', type: 'target' },
@@ -259,10 +326,19 @@ const FIELDS = [
   { k: 'so_g',         l: 'Só',            u: 'g',    type: 'max' },
 ];
 
-const DEFAULT_GOALS = {
+// A profilok előtti verzió fix alapcéljai — migrációnál csak az ettől eltérő (kézzel állított) értékek maradnak meg felülírásként.
+const LEGACY_DEFAULT_GOALS = {
   cut:   { kcal: 2225, feherje_g: 150, zsir_g: 65, telitett_g: 22, szenhidrat_g: 230, cukor_g: 50, rost_g: 30, so_g: 5 },
   maint: { kcal: 2700, feherje_g: 150, zsir_g: 80, telitett_g: 27, szenhidrat_g: 345, cukor_g: 60, rost_g: 35, so_g: 5 },
 };
+
+const GOAL_TYPES = ['cut', 'maint', 'bulk'];
+const GOAL_LABEL = { cut: 'Cut', maint: 'Szinttartás', bulk: 'Tömegelés' };
+const GOAL_KCAL_DELTA = { cut: -475, maint: 0, bulk: 300 };   // a szinttartó kcal-hoz képest
+const ACTIVITY = [[1.2, 'Ülő'], [1.375, 'Enyhe'], [1.55, 'Közepes'], [1.725, 'Magas'], [1.9, 'Nagyon magas']];
+const SEX_LABEL = { m: 'Férfi', f: 'Nő' };
+const DEFAULT_PROFILE = { name: 'Új profil', sex: 'm', age: 30, height: 175, weight: 75, activity: 1.55, goal: 'maint' };
+const MIGRATION_PROFILE = { name: 'Oliver', sex: 'm', age: 22, height: 176, weight: 76, activity: 1.55, goal: 'cut' };
 
 // Naptár színhatárok (egyenleg = napi kcal − szinttartó kcal):
 // kék: < blue · zöld: blue … green · sárga: > green … yellow · narancs: > yellow … orange · piros: > orange
@@ -279,9 +355,14 @@ const CAT_ORDER = ['blue', 'green', 'yellow', 'orange', 'red'];
 const CAL_FIELD_LABEL = { blue: 'Kék / zöld határ', green: 'Zöld / sárga határ', yellow: 'Sárga / narancs határ', orange: 'Narancs / piros határ' };
 const KCAL_PER_KG_FAT = 7700;
 
-const MICRO_REF = {
-  c_vit_mg: 80, d_vit_ug: 5, e_vit_mg: 12, k_vit_ug: 75, b2_mg: 1.4, b3_mg: 16,
-  b6_mg: 1.4, b12_ug: 2.5, kalcium_mg: 800, kalium_mg: 3500, magnezium_mg: 375,
+// Napi referenciaértékek felnőttekre, nemenként (D-A-CH ajánlások alapján, kerekítve).
+const MICRO_REFS = {
+  m: { c_vit_mg: 110, d_vit_ug: 20, e_vit_mg: 14, k_vit_ug: 70, a_vit_ug: 850, b1_mg: 1.2, b2_mg: 1.4, b3_mg: 16,
+       b6_mg: 1.6, b9_ug: 300, b12_ug: 4, kalcium_mg: 1000, kalium_mg: 4000, magnezium_mg: 350,
+       vas_mg: 11, cink_mg: 14, szelen_ug: 70, jod_ug: 150 },
+  f: { c_vit_mg: 95, d_vit_ug: 20, e_vit_mg: 12, k_vit_ug: 60, a_vit_ug: 700, b1_mg: 1.0, b2_mg: 1.1, b3_mg: 13,
+       b6_mg: 1.4, b9_ug: 300, b12_ug: 4, kalcium_mg: 1000, kalium_mg: 4000, magnezium_mg: 300,
+       vas_mg: 16, cink_mg: 8, szelen_ug: 60, jod_ug: 150 },
 };
 const MICRO_LABEL = {
   c_vit_mg: 'C-vitamin', d_vit_ug: 'D-vitamin', e_vit_mg: 'E-vitamin', k_vit_ug: 'K-vitamin',
@@ -319,24 +400,110 @@ const microLabel = k => MICRO_LABEL[k] || (k.replace(/_(ug|mg|g)$/, '').replace(
 const DOW = ['V', 'H', 'K', 'Sze', 'Cs', 'P', 'Szo'];
 
 /* ---------- Állapot ---------- */
-let state = load();
+let idx = loadIndex();          // profillista + aktív profil
+let state = loadProfile(idx.active);
 let selDate = todayStr();
 let range = 7;
+let wRange = 30;               // testsúly grafikon: napok (0 = mind)
 let calMonth = selDate.slice(0, 7);   // 'YYYY-MM' — a naptárban mutatott hónap
 let lastSelMonth = calMonth;
 
-function load() {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) {
-      const s = JSON.parse(raw);
-      return normalizeState(s);
-    }
-  } catch (e) { console.error(e); }
-  const s = normalizeState({ entries: SEED, mode: 'cut' });
-  save(s);
-  return s;
+function newId() { return 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+function readJSON(key) { try { const r = localStorage.getItem(key); return r ? JSON.parse(r) : null; } catch (e) { console.error(e); return null; } }
+function writeJSON(key, v) {
+  try { localStorage.setItem(key, JSON.stringify(v)); return true; }
+  catch (e) { alert('Nem sikerült menteni a localStorage-ba: ' + e.message); return false; }
 }
+
+function loadIndex() {
+  const raw = readJSON(IDX_KEY);
+  if (raw && Array.isArray(raw.profiles) && raw.profiles.length) {
+    const profiles = raw.profiles.filter(p => p && p.id).map(p => ({ id: String(p.id), name: String(p.name || 'Profil') }));
+    if (profiles.length) {
+      const active = profiles.some(p => p.id === raw.active) ? raw.active : profiles[0].id;
+      return { version: 2, active, profiles };
+    }
+  }
+  return migrate();
+}
+function saveIndex() { writeJSON(IDX_KEY, idx); }
+
+// Első indítás profilokkal: a régi (kajanaplo_v1) adatok az „Oliver” profilba kerülnek.
+function migrate() {
+  const old = readJSON(LEGACY_KEY);
+  const id = newId();
+  const s = normalizeState({
+    profile: MIGRATION_PROFILE,
+    entries: old && Array.isArray(old.entries) ? old.entries : SEED,
+    weights: [{ datum: todayStr(), kg: MIGRATION_PROFILE.weight }],
+    overrides: old ? legacyOverrides(old.goals) : {},
+    calThresholds: old && old.calThresholds,
+    histView: old && old.histView,
+  });
+  writeJSON(pkey(id), s);
+  const index = { version: 2, active: id, profiles: [{ id, name: s.profile.name }] };
+  writeJSON(IDX_KEY, index);
+  return index;
+}
+// Régi fix célok → felülírások: csak ami eltér a régi alapértéktől (azaz amit a felhasználó kézzel állított).
+function legacyOverrides(goals) {
+  const o = {};
+  if (!goals || typeof goals !== 'object') return o;
+  for (const t of ['cut', 'maint']) {
+    if (!goals[t]) continue;
+    for (const f of FIELDS) {
+      const v = goals[t][f.k];
+      if (v != null && Number.isFinite(Number(v)) && Number(v) !== LEGACY_DEFAULT_GOALS[t][f.k]) (o[t] = o[t] || {})[f.k] = num(v);
+    }
+  }
+  return o;
+}
+
+function loadProfile(id) {
+  const raw = readJSON(pkey(id));
+  const meta = idx && idx.profiles.find(p => p.id === id);
+  return normalizeState(raw || { profile: { ...DEFAULT_PROFILE, name: meta ? meta.name : DEFAULT_PROFILE.name } });
+}
+const activeMeta = () => idx.profiles.find(p => p.id === idx.active);
+const findProfileByName = name => { const n = plain(name).trim(); return idx.profiles.find(p => plain(p.name).trim() === n) || null; };
+
+/* ---------- Célszámítás ---------- */
+function clampNum(v, lo, hi, def) { const n = num(v); return n >= lo && n <= hi ? n : def; }
+function normalizeProfile(p) {
+  p = p && typeof p === 'object' ? p : {};
+  const d = DEFAULT_PROFILE;
+  const act = num(p.activity);
+  return {
+    name: String(p.name ?? d.name).trim().slice(0, 40) || d.name,
+    sex: p.sex === 'f' ? 'f' : 'm',
+    age: Math.round(clampNum(p.age, 10, 120, d.age)),
+    height: clampNum(p.height, 100, 250, d.height),
+    weight: clampNum(p.weight, 25, 400, d.weight),
+    activity: ACTIVITY.some(([v]) => v === act) ? act : d.activity,
+    goal: GOAL_TYPES.includes(p.goal) ? p.goal : d.goal,
+  };
+}
+const bmr = p => 10 * p.weight + 6.25 * p.height - 5 * p.age + (p.sex === 'f' ? -161 : 5);   // Mifflin-St Jeor
+// Visszaadja az automatikus és az érvényes (felülírásokkal együtt) célokat. A származtatott értékek a
+// felülírt alapokból számolódnak: pl. kézi szinttartó kcal → a cut/tömegelés is ahhoz igazodik,
+// kézi kcal/fehérje/zsír → a szénhidrát a maradékból.
+function goalsFor(type, s = state) {
+  const p = s.profile, ov = s.overrides, o = ov[type] || {};
+  const maintAuto = Math.round(bmr(p) * p.activity);
+  const maint = (ov.maint && ov.maint.kcal != null) ? ov.maint.kcal : maintAuto;
+  const auto = { kcal: type === 'maint' ? maintAuto : Math.round(maint + GOAL_KCAL_DELTA[type]) };
+  const kcal = o.kcal ?? auto.kcal;
+  auto.feherje_g = Math.round(2 * p.weight);
+  auto.zsir_g = Math.round(0.85 * p.weight);
+  const prot = o.feherje_g ?? auto.feherje_g, fat = o.zsir_g ?? auto.zsir_g;
+  auto.telitett_g = Math.round(kcal * 0.10 / 9);       // ≤ 10% energia
+  auto.szenhidrat_g = Math.max(0, Math.round((kcal - prot * 4 - fat * 9) / 4));
+  auto.cukor_g = Math.round(kcal * 0.10 / 4);          // ≤ 10% energia
+  auto.rost_g = p.sex === 'f' ? 25 : 30;
+  auto.so_g = 5;
+  return { auto, eff: { ...auto, ...o } };
+}
+const microRef = () => MICRO_REFS[state.profile.sex];
 function calAscending(c) { return CAL_KEYS.every((k, i) => i === 0 || c[CAL_KEYS[i - 1]] <= c[k]); }
 function normalizeCal(c) {
   const out = clone(DEFAULT_CAL);
@@ -346,21 +513,38 @@ function normalizeCal(c) {
   }
   return calAscending(out) ? out : clone(DEFAULT_CAL);
 }
+function normalizeOverrides(o) {
+  const out = { cut: {}, maint: {}, bulk: {} };
+  if (o && typeof o === 'object') for (const t of GOAL_TYPES) if (o[t] && typeof o[t] === 'object')
+    for (const f of FIELDS) { const v = Number(o[t][f.k]); if (o[t][f.k] != null && Number.isFinite(v) && v >= 0) out[t][f.k] = v; }
+  return out;
+}
+function normalizeWeights(w) {
+  const byDate = {};
+  if (Array.isArray(w)) for (const x of w) {
+    if (!x || !/^\d{4}-\d{2}-\d{2}$/.test(String(x.datum))) continue;
+    const kg = num(x.kg); if (kg >= 25 && kg <= 400) byDate[x.datum] = Math.round(kg * 100) / 100;
+  }
+  return Object.keys(byDate).sort().map(datum => ({ datum, kg: byDate[datum] }));
+}
 function normalizeState(s) {
-  const goals = clone(DEFAULT_GOALS);
-  for (const m of ['cut', 'maint']) if (s.goals && s.goals[m]) for (const f of FIELDS) if (s.goals[m][f.k] != null) goals[m][f.k] = num(s.goals[m][f.k]);
-  return {
-    version: 1,
+  s = s && typeof s === 'object' ? s : {};
+  const st = {
+    version: 2,
+    profile: normalizeProfile(s.profile),
     entries: Array.isArray(s.entries) ? s.entries.map(normalizeEntry).filter(Boolean) : [],
-    goals,
-    mode: s.mode === 'maint' ? 'maint' : 'cut',
+    weights: normalizeWeights(s.weights),
+    overrides: normalizeOverrides(s.overrides),
     calThresholds: normalizeCal(s.calThresholds),
     histView: s.histView === 'chart' ? 'chart' : 'cal',
   };
+  return st;
 }
-function save(s = state) {
-  try { localStorage.setItem(KEY, JSON.stringify(s)); }
-  catch (e) { alert('Nem sikerült menteni a localStorage-ba: ' + e.message); }
+// Az aktív (vagy megadott) profil mentése; a profillistában a nevet is szinkronban tartja.
+function save(s = state, id = idx.active) {
+  writeJSON(pkey(id), s);
+  const meta = idx.profiles.find(p => p.id === id);
+  if (meta && meta.name !== s.profile.name) { meta.name = s.profile.name; saveIndex(); }
 }
 function normalizeEntry(o) {
   if (!o || typeof o !== 'object') return null;
@@ -464,21 +648,44 @@ function addFromText(text) {
   try { data = JSON.parse(t); }
   catch (e) { setMsg(msg, 'Hibás JSON: ' + e.message, 'err'); return; }
   const items = Array.isArray(data) ? data : [data];
-  const ids = new Set(state.entries.map(e => e.id));
-  let added = 0; const dup = [], bad = []; let lastDate = null;
+  // Célprofilonként gyűjtjük: alapból az aktív profil, "profil" mező esetén a névre illeszkedő profil.
+  const targets = new Map();   // id → { st, name, ids, added }
+  const target = id => {
+    if (!targets.has(id)) {
+      const st = id === idx.active ? state : loadProfile(id);
+      targets.set(id, { st, name: st.profile.name, ids: new Set(st.entries.map(e => e.id)), added: 0 });
+    }
+    return targets.get(id);
+  };
+  const dup = [], bad = [], unknown = {}; let lastDate = null;
   items.forEach((raw, i) => {
+    let tid = idx.active;
+    if (raw && typeof raw === 'object' && raw.profil != null && String(raw.profil).trim()) {
+      const p = findProfileByName(String(raw.profil));
+      if (!p) { const n = String(raw.profil).trim(); unknown[n] = (unknown[n] || 0) + 1; return; }
+      tid = p.id;
+    }
     const e = normalizeEntry(raw);
     if (!e || !/^\d{4}-\d{2}-\d{2}$/.test(e.datum) || !e.nev) { bad.push(i + 1); return; }
-    if (!e.id) { let n = 1; do { e.id = `${e.datum}-auto-${Date.now().toString(36)}-${n++}`; } while (ids.has(e.id)); }
-    if (ids.has(e.id)) { dup.push(e.id); return; }
-    ids.add(e.id); state.entries.push(e); added++; lastDate = e.datum;
+    const t = target(tid);
+    if (!e.id) { let n = 1; do { e.id = `${e.datum}-auto-${Date.now().toString(36)}-${n++}`; } while (t.ids.has(e.id)); }
+    if (t.ids.has(e.id)) { dup.push(e.id); return; }
+    t.ids.add(e.id); t.st.entries.push(e); t.added++;
+    if (tid === idx.active) lastDate = e.datum;
   });
-  if (added) { save(); $('jsonIn').value = ''; if (lastDate) selDate = lastDate; renderAll(); }
+  let added = 0;
   const parts = [];
-  if (added) parts.push(`${added} tétel hozzáadva.`);
+  for (const [id, t] of targets) {
+    if (!t.added) continue;
+    save(t.st, id); added += t.added;
+    parts.push(id === idx.active ? `${t.added} tétel hozzáadva (${t.name}).` : `${t.added} tétel → „${t.name}” profil.`);
+  }
+  if (added) { $('jsonIn').value = ''; if (lastDate) selDate = lastDate; renderAll(); }
   if (dup.length) parts.push(`Már létező id, kihagyva: ${dup.join(', ')}.`);
   if (bad.length) parts.push(`Hiányzó/hibás „datum” vagy „nev”, kihagyva (sorszám): ${bad.join(', ')}.`);
-  setMsg(msg, parts.join(' ') || 'Nem került be semmi.', added ? 'ok' : 'err');
+  const unk = Object.entries(unknown);
+  if (unk.length) parts.push(`Nincs ilyen nevű profil, kihagyva: ${unk.map(([n, c]) => `„${n}” (${c} tétel)`).join(', ')}.`);
+  setMsg(msg, parts.join(' ') || 'Nem került be semmi.', added && !unk.length ? 'ok' : 'err');
 }
 function setMsg(el, text, cls) { el.textContent = text; el.className = 'msg ' + (cls || ''); }
 
@@ -493,8 +700,8 @@ function totals(list) {
   }
   return { t, m };
 }
-const goals = () => state.goals[state.mode];
-const maintKcal = () => state.goals.maint.kcal || DEFAULT_GOALS.maint.kcal;
+const goals = () => goalsFor(state.profile.goal).eff;
+const maintKcal = () => goalsFor('maint').eff.kcal;
 function dayAgg() {
   const byDay = {};
   for (const e of state.entries) {
@@ -519,7 +726,11 @@ function renderAll() {
   $('date').value = selDate;
   const d = parseYmd(selDate);
   $('dayLabel').textContent = `— ${selDate.replace(/-/g, '.')}. (${['vasárnap','hétfő','kedd','szerda','csütörtök','péntek','szombat'][d.getDay()]})`;
-  document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === state.mode));
+  document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === state.profile.goal));
+  $('addTarget').textContent = `→ ${state.profile.name}`;
+  renderProfileBar();
+  renderProfileForm();
+  renderWeight();
   document.querySelectorAll('#rangeSeg button').forEach(b => b.classList.toggle('on', +b.dataset.n === range));
   if (selDate.slice(0, 7) !== lastSelMonth) { lastSelMonth = calMonth = selDate.slice(0, 7); }
   const list = dayEntries(selDate);
@@ -585,9 +796,11 @@ function renderSummary(t) {
 }
 
 function renderMicro(m) {
-  const keys = [...Object.keys(MICRO_REF), ...Object.keys(m).filter(k => !(k in MICRO_REF)).sort()];
+  const REF = microRef();
+  const keys = [...Object.keys(REF), ...Object.keys(m).filter(k => !(k in REF)).sort()];
+  $('microNote').textContent = `Referenciaérték: felnőtt ${state.profile.sex === 'f' ? 'nő' : 'férfi'} (D-A-CH ajánlás alapján, kerekítve). Ahol nincs referencia, csak az összeg látszik.`;
   $('micro').innerHTML = keys.map(k => {
-    const v = m[k] || 0, u = unitOf(k), ref = MICRO_REF[k];
+    const v = m[k] || 0, u = unitOf(k), ref = REF[k];
     if (ref) {
       const pct = (v / ref) * 100;
       const cls = pct >= 100 ? 'done' : '';
@@ -601,20 +814,188 @@ function renderMicro(m) {
 }
 
 function renderGoalsForm() {
-  const g = goals();
-  $('goalsModeLabel').textContent = '— ' + (state.mode === 'cut' ? 'Cut' : 'Szinttartás');
-  $('goalsForm').innerHTML = FIELDS.map(f => `
-    <label>${f.l}${f.type === 'max' ? ' (max)' : f.type === 'min' ? ' (min)' : ''} [${f.u}]
-      <input type="number" inputmode="decimal" step="any" min="0" data-k="${f.k}" value="${g[f.k]}">
-    </label>`).join('');
+  const type = state.profile.goal;
+  const { auto, eff } = goalsFor(type);
+  const o = state.overrides[type];
+  $('goalsModeLabel').textContent = `— ${GOAL_LABEL[type]} · ${state.profile.name}`;
+  $('goalsForm').innerHTML = FIELDS.map(f => {
+    const ov = o[f.k] != null;
+    const dec = f.u === 'kcal' ? 0 : 1;
+    return `<div class="gf">
+      <label for="g_${f.k}">${f.l}${f.type === 'max' ? ' (max)' : f.type === 'min' ? ' (min)' : ''} [${f.u}]</label>
+      <span class="gin">
+        <input type="number" id="g_${f.k}" inputmode="decimal" step="any" min="0" data-k="${f.k}" data-orig="${eff[f.k]}" value="${eff[f.k]}" class="${ov ? 'ovr' : ''}">
+        ${ov ? `<button type="button" class="auto" data-auto="${f.k}" title="Vissza az automatikus értékre">auto</button>` : ''}
+      </span>
+      <span class="hint ${ov ? 'ovr' : ''}">${ov ? `kézi · auto: ${fmt(auto[f.k], dec)}` : 'auto'}</span>
+    </div>`;
+  }).join('');
   renderCalForm(state.calThresholds);
+}
+
+/* ---------- Profilok ---------- */
+function renderProfileBar() {
+  const sel = $('profileSel');
+  sel.innerHTML = idx.profiles.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  sel.value = idx.active;
+}
+function renderProfileForm() {
+  const p = state.profile;
+  if (!$('pf_activity').options.length)
+    $('pf_activity').innerHTML = ACTIVITY.map(([v, l]) => `<option value="${v}">${l} (${String(v).replace('.', ',')})</option>`).join('');
+  $('pf_name').value = p.name; $('pf_sex').value = p.sex; $('pf_age').value = p.age;
+  $('pf_height').value = p.height; $('pf_weight').value = p.weight;
+  $('pf_activity').value = String(p.activity); $('pf_goal').value = p.goal;
+  $('profileLabel').textContent = `— ${p.name}`;
+  $('deleteProfile').disabled = idx.profiles.length < 2;
+  $('deleteProfile').title = idx.profiles.length < 2 ? 'Az utolsó profil nem törölhető' : 'Profil és minden adatának törlése';
+  const b = bmr(p), g = goalsFor(p.goal).eff, m = goalsFor('maint').eff;
+  $('profileCalc').innerHTML = `
+    <div class="stat"><b>${fmt(b, 0)}</b><span>BMR (kcal)</span></div>
+    <div class="stat"><b>${fmt(m.kcal, 0)}</b><span>szinttartás (kcal)${state.overrides.maint.kcal != null ? ' · kézi' : ''}</span></div>
+    <div class="stat"><b>${fmt(g.kcal, 0)}</b><span>napi cél · ${GOAL_LABEL[p.goal]}</span></div>
+    <div class="stat"><b>${fmt(g.feherje_g, 0)} / ${fmt(g.zsir_g, 0)} / ${fmt(g.szenhidrat_g, 0)}</b><span>F / Zs / Sz (g)</span></div>`;
+}
+function readProfileForm() {
+  const raw = {
+    name: $('pf_name').value, sex: $('pf_sex').value, age: $('pf_age').value, height: $('pf_height').value,
+    weight: $('pf_weight').value, activity: $('pf_activity').value, goal: $('pf_goal').value,
+  };
+  const errs = [];
+  const name = raw.name.trim();
+  if (!name) errs.push('add meg a nevet');
+  else { const other = findProfileByName(name); if (other && other.id !== idx.active) errs.push(`már van „${other.name}” nevű profil`); }
+  const chk = (k, lo, hi, l) => { const v = num(raw[k]); if (!(v >= lo && v <= hi)) errs.push(`${l}: ${lo}–${hi}`); };
+  chk('age', 10, 120, 'életkor'); chk('height', 100, 250, 'magasság (cm)'); chk('weight', 25, 400, 'testsúly (kg)');
+  return { errs, p: normalizeProfile({ ...raw, name }) };
+}
+function switchProfile(id) {
+  if (!idx.profiles.some(p => p.id === id)) return;
+  idx.active = id; saveIndex();
+  state = loadProfile(id);
+  hideTip();
+  ['addMsg', 'goalsMsg', 'profileMsg', 'wMsg'].forEach(k => setMsg($(k), ''));
+  renderAll();
+}
+function createProfile() {
+  const name = (prompt('Új profil neve:') || '').trim().slice(0, 40);
+  if (!name) return;
+  if (findProfileByName(name)) { alert(`Már van „${name}” nevű profil.`); return; }
+  const id = newId();
+  const s = normalizeState({ profile: { ...DEFAULT_PROFILE, name } });
+  idx.profiles.push({ id, name: s.profile.name });
+  save(s, id);
+  saveIndex();
+  switchProfile(id);
+  setMsg($('profileMsg'), 'Új profil létrehozva — töltsd ki az adatokat, és mentsd el a célszámításhoz.', 'ok');
+  $('profileCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('pf_sex').focus({ preventScroll: true });
+}
+function deleteProfile() {
+  if (idx.profiles.length < 2) return;
+  const p = state.profile;
+  if (!confirm(`Biztosan törlöd a(z) „${p.name}” profilt?\n\n${state.entries.length} étkezés, ${state.weights.length} súlybejegyzés és minden beállítása véglegesen törlődik. (Előtte érdemes exportálni.)`)) return;
+  const id = idx.active;
+  localStorage.removeItem(pkey(id));
+  idx.profiles = idx.profiles.filter(x => x.id !== id);
+  switchProfile(idx.profiles[0].id);
+  setMsg($('profileMsg'), `„${p.name}” profil törölve.`, 'ok');
+}
+
+/* ---------- Testsúlynapló ---------- */
+// A profil testsúlya mindig a legutolsó (dátum szerint) mérés; ebből számolódnak az „auto” célok.
+function syncWeightToProfile(s = state) {
+  if (s.weights.length) s.profile.weight = s.weights[s.weights.length - 1].kg;
+}
+function upsertWeight(s, datum, kg) {
+  s.weights = normalizeWeights([...s.weights.filter(w => w.datum !== datum), { datum, kg }]);
+  syncWeightToProfile(s);
+}
+// 7 napos (naptári) mozgóátlag: az adott nap és az előző 6 nap méréseinek átlaga.
+function movingAvg(ws) {
+  return ws.map((w, i) => {
+    const from = addDays(w.datum, -6);
+    let sum = 0, n = 0;
+    for (let j = i; j >= 0 && ws[j].datum >= from; j--) { sum += ws[j].kg; n++; }
+    return sum / n;
+  });
+}
+function renderWeight() {
+  document.querySelectorAll('#wRangeSeg button').forEach(b => b.classList.toggle('on', +b.dataset.n === wRange));
+  if (!$('wDate').value) $('wDate').value = todayStr();
+  const ws = state.weights, ma = movingAvg(ws);
+  const today = todayStr();
+  const lastD = ws.length ? ws[ws.length - 1].datum : today;
+  const to = lastD > today ? lastD : today;
+  const from = wRange ? addDays(to, -(wRange - 1)) : (ws.length && ws[0].datum < to ? ws[0].datum : addDays(to, -6));
+  drawWeight($('weightChart'), ws, ma, from, to);
+  const last = ws[ws.length - 1];
+  const maNow = ma[ma.length - 1];
+  // Változás ~30 nap alatt a mozgóátlag alapján
+  let ch = null;
+  if (ws.length > 1) {
+    const ref = addDays(last.datum, -30);
+    let k = 0; while (k < ws.length - 1 && ws[k + 1].datum <= ref) k++;
+    if (ws[k].datum < last.datum) ch = { d: maNow - ma[k], days: Math.round((parseYmd(last.datum) - parseYmd(ws[k].datum)) / 864e5) };
+  }
+  $('wStats').innerHTML = last ? `
+    <div class="stat"><b>${fmt(last.kg)} kg</b><span>utolsó (${last.datum.slice(5).replace('-', '.')}.)</span></div>
+    <div class="stat"><b>${fmt(maNow, 2)} kg</b><span>7 napos átlag</span></div>
+    <div class="stat"><b>${ch ? signed(ch.d, 2) + ' kg' : '–'}</b><span>változás${ch ? ` (${ch.days} nap, átlag)` : ''}</span></div>
+    <div class="stat"><b>${ws.length}</b><span>mérés</span></div>` : '<p class="muted" style="margin:0">Még nincs súlybejegyzés.</p>';
+  $('wList').innerHTML = ws.slice().reverse().map(w =>
+    `<li><span>${w.datum.replace(/-/g, '.')}.</span><b class="num">${fmt(w.kg)} kg</b><span class="sp"></span><button class="del" data-wd="${w.datum}" title="Törlés">✕</button></li>`).join('');
+}
+function drawWeight(cv, ws, ma, from, to) {
+  const dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth, H = cv.clientHeight;
+  if (!W) return;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const c = cv.getContext('2d');
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, W, H);
+  const pts = ws.map((w, i) => ({ d: w.datum, kg: w.kg, ma: ma[i] })).filter(p => p.d >= from && p.d <= to);
+  c.font = '12px system-ui, sans-serif'; c.fillStyle = '#8b95a3';
+  if (!pts.length) { c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('Nincs mérés ebben az időszakban', W / 2, H / 2); return; }
+  const padL = 40, padR = 10, padT = 10, padB = 22;
+  const cw = W - padL - padR, ch = H - padT - padB;
+  const t0 = parseYmd(from).getTime(), span = Math.max(1, (parseYmd(to).getTime() - t0) / 864e5);
+  const x = d => padL + ((parseYmd(d).getTime() - t0) / 864e5) / span * cw;
+  let lo = Math.min(...pts.map(p => Math.min(p.kg, p.ma))), hi = Math.max(...pts.map(p => Math.max(p.kg, p.ma)));
+  if (hi - lo < 2) { const mid = (hi + lo) / 2; lo = mid - 1; hi = mid + 1; }
+  const step = niceStep((hi - lo) / 4);
+  lo = Math.floor((lo - step * 0.25) / step) * step; hi = Math.ceil((hi + step * 0.25) / step) * step;
+  const y = v => padT + ch - (v - lo) / (hi - lo) * ch;
+  c.font = '11px system-ui, sans-serif'; c.strokeStyle = '#2e3540'; c.lineWidth = 1;
+  c.textAlign = 'right'; c.textBaseline = 'middle';
+  for (let v = lo; v <= hi + 1e-9; v += step) {
+    const yy = Math.round(y(v)) + .5;
+    c.beginPath(); c.moveTo(padL, yy); c.lineTo(W - padR, yy); c.stroke();
+    c.fillText(fmt(v, step < 1 ? 1 : 0), padL - 6, yy);
+  }
+  // x tengely: ~5 címke
+  c.textAlign = 'center'; c.textBaseline = 'top';
+  const n = 5;
+  for (let i = 0; i <= n; i++) {
+    const d = addDays(from, Math.round(span * i / n));
+    const dd = parseYmd(d);
+    c.fillText(`${pad(dd.getMonth() + 1)}.${pad(dd.getDate())}.`, Math.min(W - padR - 16, Math.max(padL + 16, x(d))), H - padB + 6);
+  }
+  // mérések: halvány vonal + pontok
+  c.strokeStyle = 'rgba(139,149,163,.45)'; c.lineWidth = 1;
+  c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(x(p.d), y(p.kg)) : c.moveTo(x(p.d), y(p.kg))); c.stroke();
+  c.fillStyle = '#e6e9ee';
+  for (const p of pts) { c.beginPath(); c.arc(x(p.d), y(p.kg), pts.length > 60 ? 1.8 : 2.6, 0, Math.PI * 2); c.fill(); }
+  // 7 napos mozgóátlag
+  c.strokeStyle = '#4f9cf7'; c.lineWidth = 2.2; c.lineJoin = 'round';
+  c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(x(p.d), y(p.ma)) : c.moveTo(x(p.d), y(p.ma))); c.stroke();
 }
 function renderCalForm(c) {
   $('calForm').innerHTML = CAL_KEYS.map(k => `
     <label>${CAL_FIELD_LABEL[k]} [kcal]
       <input type="number" inputmode="decimal" step="any" data-ck="${k}" value="${c[k]}">
     </label>`).join('');
-  $('maintNote').textContent = `Egyenleg = napi kcal − szinttartó kcal. Szinttartó kcal: ${fmt(maintKcal(), 0)} (a „Szinttartás” mód kalória céljából). ` +
+  $('maintNote').textContent = `Egyenleg = napi kcal − szinttartó kcal. Szinttartó kcal: ${fmt(maintKcal(), 0)} (a profil szinttartó kalóriája${state.overrides.maint.kcal != null ? ', kézi érték' : ', BMR × aktivitás'}). ` +
     `Kék: < kék/zöld · Zöld: kék/zöld … zöld/sárga · Sárga: … sárga/narancs · Narancs: … narancs/piros · Piros: > narancs/piros.`;
 }
 
@@ -834,31 +1215,74 @@ function roundRect(c, x, y, w, h, r) {
 }
 
 /* ---------- Export / Import ---------- */
-function exportData() {
-  const blob = new Blob([JSON.stringify({ app: 'kajanaplo', exported: new Date().toISOString(), ...state }, null, 2)], { type: 'application/json' });
+const fileSafe = s => plain(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'profil';
+function download(obj, filename) {
+  const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `kajanaplo-${todayStr()}.json`;
+  a.download = filename;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  setMsg($('ioMsg'), `Exportálva: ${state.entries.length} tétel.`, 'ok');
+}
+function exportData() {
+  download({ app: 'kajanaplo', type: 'profile', exported: new Date().toISOString(), ...state },
+    `kajanaplo-${fileSafe(state.profile.name)}-${todayStr()}.json`);
+  setMsg($('ioMsg'), `Exportálva: „${state.profile.name}” — ${state.entries.length} étkezés, ${state.weights.length} súlybejegyzés.`, 'ok');
+}
+function exportAll() {
+  const profiles = idx.profiles.map(p => p.id === idx.active ? state : loadProfile(p.id));
+  download({ app: 'kajanaplo', type: 'all', version: 2, exported: new Date().toISOString(), active: state.profile.name, profiles },
+    `kajanaplo-osszes-profil-${todayStr()}.json`);
+  setMsg($('ioMsg'), `Exportálva: ${profiles.length} profil (${profiles.reduce((s, p) => s + p.entries.length, 0)} étkezés).`, 'ok');
+}
+// Profil-mentések importja: azonos nevű meglévő profil felülíródik, a többi új profil lesz.
+function importProfiles(list) {
+  const incoming = list.map(normalizeState);
+  const seen = new Set();
+  for (const s of incoming) {   // az importon belüli névütközések feloldása
+    let base = s.profile.name, name = base, n = 2;
+    while (seen.has(plain(name))) name = `${base} (${n++})`;
+    s.profile.name = name; seen.add(plain(name));
+  }
+  const plan = incoming.map(s => ({ s, existing: findProfileByName(s.profile.name) }));
+  const over = plan.filter(x => x.existing), fresh = plan.filter(x => !x.existing);
+  const lines = [`Import: ${plan.length} profil.`];
+  if (fresh.length) lines.push(`Új profil: ${fresh.map(x => x.s.profile.name).join(', ')}`);
+  if (over.length) lines.push(`FELÜLÍRVA (minden adatuk lecserélődik): ${over.map(x => x.s.profile.name).join(', ')}`);
+  if (!confirm(lines.join('\n'))) return;
+  for (const x of plan) {
+    const id = x.existing ? x.existing.id : newId();
+    if (!x.existing) idx.profiles.push({ id, name: x.s.profile.name });
+    save(x.s, id);
+  }
+  saveIndex();
+  state = loadProfile(idx.active);
+  renderAll();
+  setMsg($('ioMsg'), `Importálva: ${plan.length} profil (${fresh.length} új, ${over.length} felülírva).`, 'ok');
 }
 function importData(file) {
   const r = new FileReader();
   r.onload = () => {
     let data;
     try { data = JSON.parse(r.result); } catch (e) { setMsg($('ioMsg'), 'Hibás JSON fájl: ' + e.message, 'err'); return; }
-    if (Array.isArray(data) || (data && !data.entries && data.datum)) {
+    if (Array.isArray(data) || (data && !data.entries && !data.profiles && data.datum)) {
       $('jsonIn').value = JSON.stringify(data);
       addFromText($('jsonIn').value);
       setMsg($('ioMsg'), $('addMsg').textContent, $('addMsg').classList.contains('ok') ? 'ok' : 'err');
       return;
     }
-    if (!data || !Array.isArray(data.entries)) { setMsg($('ioMsg'), 'A fájl nem kajanapló mentés (hiányzik az „entries” tömb).', 'err'); return; }
-    if (!confirm(`Import: ${data.entries.length} tétel. Felülírja a jelenlegi ${state.entries.length} tételt és a célokat?`)) return;
-    state = normalizeState(data);
+    if (data && Array.isArray(data.profiles)) {
+      if (!data.profiles.length) { setMsg($('ioMsg'), 'A mentésben nincs profil.', 'err'); return; }
+      importProfiles(data.profiles); return;
+    }
+    if (!data || !Array.isArray(data.entries)) { setMsg($('ioMsg'), 'A fájl nem kajanapló mentés (hiányzik az „entries” vagy „profiles” tömb).', 'err'); return; }
+    if (data.profile) { importProfiles([data]); return; }
+    // Régi, profil nélküli mentés → az aktív profilba
+    if (!confirm(`Régi formátumú mentés: ${data.entries.length} tétel.\nFelülírja a(z) „${state.profile.name}” profil ${state.entries.length} étkezését és kézi céljait? (A profiladatok és a súlynapló megmaradnak.)`)) return;
+    const old = normalizeState({ ...data, profile: state.profile, weights: state.weights, overrides: legacyOverrides(data.goals) });
+    state = old;
     save(); renderAll();
-    setMsg($('ioMsg'), `Importálva: ${state.entries.length} tétel.`, 'ok');
+    setMsg($('ioMsg'), `Importálva a(z) „${state.profile.name}” profilba: ${state.entries.length} tétel.`, 'ok');
   };
   r.readAsText(file);
 }
@@ -880,7 +1304,7 @@ $('mealsWrap').addEventListener('click', e => {
 });
 $('modeSeg').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  state.mode = b.dataset.mode; save(); renderAll();
+  state.profile.goal = b.dataset.mode; save(); renderAll();
 });
 $('rangeSeg').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -894,11 +1318,27 @@ $('saveGoals').onclick = () => {
     cal[i.dataset.ck] = v;
   }
   if (!calAscending(cal)) { setMsg($('goalsMsg'), 'A színhatároknak növekvő sorrendben kell lenniük (kék/zöld ≤ zöld/sárga ≤ sárga/narancs ≤ narancs/piros).', 'err'); return; }
-  const g = goals();
-  $('goalsForm').querySelectorAll('input').forEach(i => { g[i.dataset.k] = Math.max(0, num(i.value)); });
+  // Csak a ténylegesen átírt mezők lesznek kézi értékek; a változatlanok maradnak „auto” (és követik a profilt).
+  const type = state.profile.goal, o = state.overrides[type];
+  $('goalsForm').querySelectorAll('input[data-k]').forEach(i => {
+    if (String(i.value).trim() === '') { delete o[i.dataset.k]; return; }   // üresre törölve → auto
+    const v = Math.max(0, num(i.value));
+    if (v !== num(i.dataset.orig)) o[i.dataset.k] = v;
+  });
+  // Ha egy kézi érték pont megegyezik az automatikussal, nincs értelme felülírásként tárolni.
+  for (let pass = 0; pass < 2; pass++) {
+    const { auto } = goalsFor(type);
+    for (const k of Object.keys(o)) if (Math.abs(o[k] - auto[k]) < 1e-9) delete o[k];
+  }
   state.calThresholds = cal;
   save(); renderAll(); setMsg($('goalsMsg'), 'Célok és színhatárok elmentve.', 'ok');
 };
+$('goalsForm').addEventListener('click', e => {
+  const b = e.target.closest('button[data-auto]'); if (!b) return;
+  delete state.overrides[state.profile.goal][b.dataset.auto];
+  save(); renderAll();
+  setMsg($('goalsMsg'), `${FIELDS.find(f => f.k === b.dataset.auto).l}: visszaállítva automatikusra.`, 'ok');
+});
 $('resetCal').onclick = () => {
   renderCalForm(DEFAULT_CAL);
   setMsg($('goalsMsg'), 'Alapértelmezett színhatárok betöltve — a „Mentés” gombbal véglegesítheted.', '');
@@ -941,14 +1381,62 @@ $('calTitle').onclick = () => { calMonth = todayStr().slice(0, 7); renderHistory
 })();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) renderHistory(); });
 $('resetGoals').onclick = () => {
-  if (!confirm('Visszaállítod az aktuális mód alapértelmezett céljait?')) return;
-  state.goals[state.mode] = clone(DEFAULT_GOALS[state.mode]);
-  save(); renderAll(); setMsg($('goalsMsg'), 'Alapértékek visszaállítva.', 'ok');
+  const type = state.profile.goal;
+  if (!Object.keys(state.overrides[type]).length) { setMsg($('goalsMsg'), 'Minden cél már automatikus.', 'ok'); return; }
+  if (!confirm(`Minden kézi célt visszaállítasz automatikusra (${GOAL_LABEL[type]})?`)) return;
+  state.overrides[type] = {};
+  save(); renderAll(); setMsg($('goalsMsg'), 'Minden cél automatikus.', 'ok');
 };
 $('exportBtn').onclick = exportData;
+$('exportAllBtn').onclick = exportAll;
+
+// Profilok
+$('profileSel').onchange = e => switchProfile(e.target.value);
+$('newProfile').onclick = createProfile;
+$('deleteProfile').onclick = deleteProfile;
+$('saveProfile').onclick = () => {
+  const { errs, p } = readProfileForm();
+  if (errs.length) { setMsg($('profileMsg'), 'Hiba: ' + errs.join('; ') + '.', 'err'); return; }
+  const weightChanged = p.weight !== state.profile.weight;
+  state.profile = p;
+  if (weightChanged) upsertWeight(state, todayStr(), p.weight);   // a súly módosítása a mai napra a súlynaplóba is bekerül
+  save(); renderAll();
+  setMsg($('profileMsg'), 'Profil elmentve, a célok újraszámolva.' + (weightChanged ? ' A súly a mai napra a súlynaplóba is bekerült.' : ''), 'ok');
+};
+
+// Testsúlynapló
+$('wAdd').onclick = () => {
+  const d = $('wDate').value, kg = num($('wKg').value);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { setMsg($('wMsg'), 'Adj meg dátumot.', 'err'); return; }
+  if (!(kg >= 25 && kg <= 400)) { setMsg($('wMsg'), 'A súly 25 és 400 kg között legyen.', 'err'); return; }
+  const before = state.profile.weight, existed = state.weights.some(w => w.datum === d);
+  upsertWeight(state, d, kg);
+  save(); $('wKg').value = ''; renderAll();
+  const moved = state.profile.weight !== before;
+  setMsg($('wMsg'), `${existed ? 'Frissítve' : 'Rögzítve'}: ${d.replace(/-/g, '.')}. — ${fmt(kg)} kg.` +
+    (moved ? ` Profil súly: ${fmt(state.profile.weight)} kg, az automatikus célok újraszámolva.` : ''), 'ok');
+};
+$('wKg').addEventListener('keydown', e => { if (e.key === 'Enter') $('wAdd').click(); });
+$('wList').addEventListener('click', e => {
+  const b = e.target.closest('button[data-wd]'); if (!b) return;
+  const w = state.weights.find(x => x.datum === b.dataset.wd);
+  if (!w || !confirm(`Törlöd? ${w.datum.replace(/-/g, '.')}. — ${fmt(w.kg)} kg`)) return;
+  state.weights = state.weights.filter(x => x !== w);
+  syncWeightToProfile();
+  save(); renderAll();
+});
+$('wRangeSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  wRange = +b.dataset.n; renderWeight();
+});
 $('importFile').onchange = e => { const f = e.target.files[0]; if (f) importData(f); e.target.value = ''; };
-let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(renderHistory, 150); });
-window.addEventListener('storage', e => { if (e.key === KEY) { state = load(); renderAll(); } });
+let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { renderHistory(); renderWeight(); }, 150); });
+// Másik fülön történt módosítás: profillista vagy az aktív profil adatai változtak.
+window.addEventListener('storage', e => {
+  if (e.key === IDX_KEY || e.key === pkey(idx.active) || e.key === null) {
+    idx = loadIndex(); state = loadProfile(idx.active); renderAll();
+  }
+});
 
 renderLegend();
 renderAll();
