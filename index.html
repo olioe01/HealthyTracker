@@ -122,6 +122,33 @@
   .se-row details { margin-top: 6px; font-size: 13px; }
   .se-row summary { cursor: pointer; color: var(--muted); }
   .se-row textarea { min-height: 60px; margin-top: 4px; }
+  .supp { position: relative; }
+  .qtabs { display: flex; margin-bottom: 8px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .qtabs button { flex: 0 0 auto; white-space: nowrap; }
+  .qgrid { display: flex; flex-wrap: wrap; gap: 4px; }
+  .qbtn { width: 66px; min-height: 0; padding: 4px 2px 3px; display: flex; flex-direction: column; align-items: center; gap: 1px;
+    font-size: 11px; line-height: 1.15; touch-action: manipulation; position: relative; }
+  .qbtn svg { width: 32px; height: 32px; display: block; image-rendering: pixelated; }
+  .qbtn span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-align: center; word-break: break-word; }
+  .qbtn.taken { border-color: var(--good); }
+  .qbtn .tk { position: absolute; top: 1px; right: 3px; color: var(--good); font-size: 10px; font-weight: 700; }
+  .qbtn.edit { color: var(--muted); border-style: dashed; background: transparent; justify-content: center; }
+  .qpop { position: absolute; z-index: 20; width: min(290px, calc(100% - 8px)); background: var(--card); border: 1px solid var(--accent);
+    border-radius: 10px; padding: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.5); display: grid; gap: 8px; }
+  .qpop[hidden] { display: none; }
+  .qpop .qh { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .qpop .qh svg { width: 32px; height: 32px; flex: 0 0 auto; }
+  .qpop .qh .x { margin-left: auto; }
+  .qpop .qin { display: flex; gap: 6px; align-items: center; }
+  .qpop .qin input { flex: 1; min-width: 0; font-size: 16px; }
+  .qpop .qprev { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .qpop .qprev b { color: var(--text); }
+  .swatches { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+  .swatches button { width: 22px; height: 22px; min-height: 0; padding: 0; border-radius: 50%; border: 2px solid transparent; }
+  .swatches button.on { border-color: var(--text); }
+  .se-main .qico { width: 32px; height: 32px; flex: 0 0 auto; }
+  .se-main select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px; font: inherit; font-size: 13px; }
+  .se-main input[data-f="eheto"], .se-main input[data-f="db_g"] { width: 70px; }
   .toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 30; display: flex; gap: 12px;
     align-items: center; background: #0b0d10; border: 1px solid var(--line); border-radius: 10px; padding: 8px 8px 8px 14px;
     box-shadow: 0 8px 24px rgba(0,0,0,.5); font-size: 14px; max-width: calc(100vw - 24px); }
@@ -236,10 +263,22 @@
 <main>
   <section class="card wide">
     <h2>Étkezés hozzáadása (JSON) <span class="muted" id="addTarget" style="text-transform:none;letter-spacing:0"></span>
-      <span class="sp"></span><button type="button" class="small supp-toggle" id="suppToggle" aria-expanded="false" aria-controls="suppPanel">💊 Kiegészítők ▾</button></h2>
+      <span class="sp"></span><button type="button" class="small supp-toggle" id="suppToggle" aria-expanded="false" aria-controls="suppPanel">⚡ Gyorsgombok ▾</button></h2>
     <div id="suppPanel" class="supp hidden">
-      <div class="chips" id="suppChips"></div>
-      <div id="suppEditor" class="supp-editor hidden"></div>
+      <div class="seg qtabs" id="qTabs" role="tablist">
+        <button type="button" role="tab" data-tab="kieg">💊 Kiegészítők</button>
+        <button type="button" role="tab" data-tab="gy">🍎 Gyümölcs &amp; zöldség</button>
+        <button type="button" role="tab" data-tab="sn">🍘 Snackek</button>
+      </div>
+      <div id="tabKieg">
+        <div class="chips" id="suppChips"></div>
+        <div id="suppEditor" class="supp-editor hidden"></div>
+      </div>
+      <div id="tabQuick" class="hidden">
+        <div class="qgrid" id="qGrid"></div>
+        <div id="qEditor" class="supp-editor hidden"></div>
+      </div>
+      <div id="qPop" class="qpop" role="dialog" aria-modal="false" hidden></div>
     </div>
     <textarea id="jsonIn" placeholder='{"id":"2026-12-17-10","datum":"2026-12-17","ido":"18:00","nev":"...","kcal":0,"feherje_g":0, ...}  — egy objektum vagy tömb. Opcionális: "profil":"Név" (abba a profilba kerül), "hozzaadott_cukor_g", "ertekeles" (−3…+5), "nutriscore" (A–E).'></textarea>
     <div class="row" style="margin-top:8px">
@@ -467,11 +506,42 @@ const SUPP_DEFAULT_LISTS = {
   oliver: ['c-vitamin', 'omega3', 'cink', 'magnezium', 'kreatin', 'whey'],
   nelli: ['c-vitamin', 'omega3', 'szelen'],
 };
+// Gyorsgombok: gyümölcs/zöldség és snackek. Tápértékek 100 g EHETŐ részre; "eheto" = ehető arány a héjas (bruttó) súlyból.
+const QPIX = {"pal": {"a": "#f7a531", "A": "#c8761c", "l": "#c9d94a", "L": "#93a032", "v": "#8a4fb0", "V": "#55307a", "e": "#3b2414", "E": "#6b3f22", "d": "#dfe8a0", "D": "#a9c26a", "x": "#e0524a", "X": "#9c2f2f", "f": "#4c9a3c", "F": "#2a5e25", "h": "#d8ecb0"}, "sprites": {"narancs": ".......BnnN............B............kkkkkkk........kaaaaaaak......kaaaaaaaaak....kaaaaaaaaaaak...kaaawaaaaaaak..kaaawaaaaAaaaak.kaaawaaaaaaAaAk.kaaaaaaAaaaaAAk.kaaaaaaaaaaAAAk..kaaaaaaaaAAAk...kaaaaAaaAAAAk....kaaaaaAAAAk......kaaaAAAAk........kkkkkkk.....", "mandarin": "....................................NN...nnn.........NNBnnn..........kkBkk.........kkoooookk......kooooOooook....koowooOoooook..koowoooooooooOk.koowooooooooOOk.kooooooooooOOOk.koooooooooOOOOk..koooooooOOOOk....koooooOOOOk......kkooOOOkk.........kkkkk......", "paradicsom": ".......................N............kNkNNkN........kNrNNNNrN......krrrrnnrrrk....krrrrrrrrrrrk...krrrwrrrrrrrk..krrrwrrrrrrrrrk.krrrwrrrrrrrrRk.krrrrrrrrrrrRRk.krrrrrrrrrrRRRk..krrrrrrrrRRRk...krrrrrrrRRRRk....krrrrrRRRRk......krrrRRRRk........kkkkkkk.....", "korte": "..........n.............Bnn...........kBk............klllk..........klllllk.........klhlllk.........klllllk........klllllllk......kllhllllllk.....klhlllllllk.....klhllllllLk.....klllllllLLk.....kllllllLLLk......kllllLLLk........kllLLLk..........kkkkk......", "kiwi": "....kkbbbkk.......kkbbnnnbbkk....kbbnnnnnnnbbk...kbnnnlnnnnnbk..kbnnnnknknnlnbk.kbnlknnhnnknnbk.bnnnnnhhhnnnnnbkbnnnkhhhhhknnnbkbnnnnnhhhnnnnnbkkbnnknnhnnknnbk.kbnnnnknknnnlbk..kbnlnnnnnnnbk...kbbnnnnnlnbbk....kkbbnnnbbkk.......kkbbbkk...........kkk.......", "szolo": "........................B.nnn...........Bnnn............B.NN.......kkkkkkkkkk.....kpvvvpvvpvvk....kvvvvvvVvvvk....kvvVvvvVvvVk.....kkpvvvpvkk......kvvvVvvvVk......kvvvVvvvVk.......kkVpvVkk.........kvvvVk..........kvvvVk...........kVVk.............kk.......", "eper": ".......................N...............N...........kknNnnNnk......knnNnNNnNnn....krrrrrrrrrrrk...kryrrryrrrrrk..krrryrrrrryrRRk..krrrrrrrrrRRk....krryrryrRyk......krrrrrRRk.......krryrRyRk........krrRRRk..........kRyRk............kRk..............k........", "uborka": "..................................kkkk...........kffffkk.........kffffffk........kFFfffffk........kFFfffhhk........kFFfffffk........kFFffnffk........kFFfffffk........kFFFffffk........kFFFfffk.........kkFFffk...........kkkk..................................", "paprika": ".........................ff.............f............kkffk........kkkrNNNNkkk....krrrrrrrrrrrk...krrrrrrrrrrrk...krrprrrrrrrrk...krprrrrrrrrRk...krprrrrrrrRRk...krprrrrrrRRRk...krrrrrrrRRRRk...krrrrrRRRRRRk....krrrrRRRRRk......krrRRRRRk........kkkkkkk.....", "repa": ".nn..k..........nnnnNok.........nnnNook..........nNooook.........NOOooook.......kOOOOoook........kkOOOOook.........kOOOoook.........kkOOOok...........kOOOok...........kkOOok............kOook............kOok.............kk...................................", "brokkoli": ".......kk............kkffkk.........kffffffk......kkfffnfffkk....kfffffffffffk...kfnffffffnfffk.kfffffffffffffk..kffffnffnffnfk..kffnfffffffffk...kFFFFFFFFFFk.....kkklllLkkk........klllLk..........klllLk..........klllLk..........klllLk...........kkkk......", "avokado": "......................kkk............kFFFk..........kFFdFFk........kFFdddFFk.......kFdddddFk.......kFdddddFk......kFDDdddDDFk.....kFDdbbbdDFk....kFFDdmbbdDFFk...kFFDbbbBBDFFk....kFDdbBBdDFk.....kFDDdddDDFk......kFDDDDDFk........kFFFFFk..........kkkkk......", "csoki": "..................kkkkkkkkkkkk...kbbbebbbebbbbk..kbEEebEEebEEEk..kbEEebEEebEEEk..keeeeeeeeeeeek..kbbbebbbebbbbk..kbEEebEEebEEEk..kbEEebEEebEEEk..keeeeeeeeeeeek..kbbbebbbebUUUk..kbEEebEUUUuuuk..kbEEUUUuuuuuuk..kUwUuwuuwuuwuk...kkkkkkkkkkkk..................", "zabszelet": ".................................................................kkkkkkkkkkkkkk.gyyyyyyyyyyyyyygGyyywwwyyyyyyyyGgyyyEEEEEEEEyyygGyyyEEEEEEEEyyyGgyyybybybybyyyygGYYYYYYYYYYYYYYG.kkkkkkkkkkkkkk.................................................................", "malnaszelet": ".................................................................kkkkkkkkkkkkkk.gppppppppppppppgGppppppnpppnpppGgppwprrpprrppppgGppppRrpprRppppGgpppppppppppwwpgGPPPPPPPPPPPPPPG.kkkkkkkkkkkkkk.................................................................", "t_kerek": ".......BnnN............B............kkkkkkk........kxxxxxxxk......kxxxxxxxxxk....kxxxxxxxxxxxk...kxxxwxxxxxxxk..kxxxwxxxxxxxxxk.kxxxwxxxxxxxxXk.kxxxxxxxxxxxXXk.kxxxxxxxxxxXXXk..kxxxxxxxxXXXk...kxxxxxxxXXXXk....kxxxxxXXXXk......kxxxXXXXk........kkkkkkk.....", "t_hosszu": "..................................kkkk...........kxxxxkk.........kxxxxxxk........kXXxxxxxk........kXXxxxwwk........kXXxxxxxk........kXXxxxxxk........kXXxxxxxk........kXXXxxxxk........kXXXxxxk.........kkXXxxk...........kkkk..................................", "t_csepp": "..........n.............Bnn...........kBk............kxxxk..........kxxxxxk.........kxwxxxk.........kxxxxxk........kxxxxxxxk......kxxwxxxxxxk.....kxwxxxxxxxk.....kxwxxxxxxXk.....kxxxxxxxXXk.....kxxxxxxXXXk......kxxxxXXXk........kxxXXXk..........kkkkk......", "t_szelet": ".................................................................kkkkkkkkkkkkkk.gxxxxxxxxxxxxxxgGxxxxxxxxxxxxxxGgxxwwwxxxxxxxxxgGxxxXXXXXXXXxxxGgxxxxxxxxxxxxxxgGXXXXXXXXXXXXXXG.kkkkkkkkkkkkkk.................................................................", "t_kocka": "..................................................kkkkkkkkkkkk...kxxxxXxxxXxxxk..kxxxxXxxxXxxxk..kxxxxXxxxXxxxk..kXXXXXXXXXXXXk..kxxxxXxxxXxxxk..kxxxxXxxxXxxxk..kXXXXXXXXXXXXk..kxxxxXxxxXxxxk..kXXXXXXXXXXXXk...kkkkkkkkkkkk.................................."}};
+const Q_TEMPLATES = { t_kerek: 'kerek', t_csepp: 'körte alakú', t_hosszu: 'hosszúkás', t_szelet: 'szelet', t_kocka: 'kocka / tábla' };
+const Q_COLORS = ['#e0524a', '#f7a531', '#f6d65b', '#c9d94a', '#4c9a3c', '#8a4fb0', '#f2a7a0', '#8a5a32', '#e8cf9a', '#6fb3f2'];
+const Q_MACRO = ['kcal', 'feherje_g', 'zsir_g', 'telitett_g', 'szenhidrat_g', 'cukor_g', 'rost_g'];
+const qItem = (id, nev, ikon, eheto, mac, mikro, extra = {}) =>
+  ({ id, nev, ikon, eheto, ...Object.fromEntries(Q_MACRO.map((k, i) => [k, mac[i]])), so_g: 0, hozzaadott_cukor_g: 0, ...extra, mikro });
+const Q_DEFAULTS = {
+  gy: [
+    qItem('banan', 'Banán', 'banan', 0.65, [89, 1.1, 0.3, 0.1, 22.8, 12.2, 2.6], { a_vit_noveny_ug: 3, c_vit_mg: 8.7, e_vit_mg: 0.1, b6_mg: 0.37, folat_ug: 20, kalium_mg: 358, magnezium_mg: 27, foszfor_mg: 22, kalcium_mg: 5, vas_mg: 0.26, mangan_mg: 0.27 }),
+    qItem('alma', 'Alma', 'alma', 0.92, [52, 0.3, 0.2, 0.03, 13.8, 10.4, 2.4], { c_vit_mg: 4.6, e_vit_mg: 0.18, k_vit_ug: 2.2, folat_ug: 3, kalium_mg: 107, magnezium_mg: 5, kalcium_mg: 6 }),
+    qItem('korte', 'Körte', 'korte', 0.90, [57, 0.4, 0.1, 0.01, 15.2, 9.8, 3.1], { c_vit_mg: 4.3, k_vit_ug: 4.4, folat_ug: 7, kalium_mg: 116, magnezium_mg: 7, kalcium_mg: 9 }),
+    qItem('narancs', 'Narancs', 'narancs', 0.73, [47, 0.9, 0.1, 0.02, 11.8, 9.4, 2.4], { a_vit_noveny_ug: 11, c_vit_mg: 53, b1_mg: 0.09, folat_ug: 30, kalium_mg: 181, magnezium_mg: 10, kalcium_mg: 40 }),
+    qItem('mandarin', 'Mandarin', 'mandarin', 0.74, [53, 0.8, 0.3, 0.04, 13.3, 10.6, 1.8], { a_vit_noveny_ug: 34, c_vit_mg: 27, folat_ug: 16, kalium_mg: 166, magnezium_mg: 12, kalcium_mg: 37 }),
+    qItem('kiwi', 'Kiwi', 'kiwi', 0.86, [61, 1.1, 0.5, 0.03, 14.7, 9.0, 3.0], { c_vit_mg: 93, e_vit_mg: 1.5, k_vit_ug: 40, folat_ug: 25, kalium_mg: 312, magnezium_mg: 17, kalcium_mg: 34 }),
+    qItem('szolo', 'Szőlő', 'szolo', 0.96, [69, 0.7, 0.2, 0.05, 18.1, 15.5, 0.9], { c_vit_mg: 3.2, k_vit_ug: 14.6, kalium_mg: 191, magnezium_mg: 7, kalcium_mg: 10 }),
+    qItem('eper', 'Eper', 'eper', 0.94, [32, 0.7, 0.3, 0.02, 7.7, 4.9, 2.0], { c_vit_mg: 59, folat_ug: 24, kalium_mg: 153, magnezium_mg: 13, kalcium_mg: 16, vas_mg: 0.41, mangan_mg: 0.39 }),
+    qItem('paradicsom', 'Paradicsom', 'paradicsom', 0.97, [18, 0.9, 0.2, 0.03, 3.9, 2.6, 1.2], { a_vit_noveny_ug: 42, c_vit_mg: 14, e_vit_mg: 0.54, k_vit_ug: 7.9, folat_ug: 15, kalium_mg: 237, magnezium_mg: 11 }),
+    qItem('uborka', 'Uborka', 'uborka', 0.97, [15, 0.65, 0.1, 0.04, 3.6, 1.7, 0.5], { c_vit_mg: 2.8, k_vit_ug: 16.4, folat_ug: 7, kalium_mg: 147, magnezium_mg: 13, kalcium_mg: 16 }),
+    qItem('paprika', 'Kaliforniai paprika (piros)', 'paprika', 0.82, [31, 1.0, 0.3, 0.03, 6.0, 4.2, 2.1], { a_vit_noveny_ug: 157, c_vit_mg: 128, e_vit_mg: 1.6, b6_mg: 0.29, folat_ug: 46, kalium_mg: 211, magnezium_mg: 12 }),
+    qItem('repa', 'Sárgarépa', 'repa', 0.89, [41, 0.9, 0.2, 0.04, 9.6, 4.7, 2.8], { a_vit_noveny_ug: 835, c_vit_mg: 5.9, k_vit_ug: 13.2, b6_mg: 0.14, folat_ug: 19, kalium_mg: 320, magnezium_mg: 12, kalcium_mg: 33 }),
+    qItem('brokkoli', 'Brokkoli (egész fej, torzsával)', 'brokkoli', 0.61, [34, 2.8, 0.4, 0.04, 6.6, 1.7, 2.6], { a_vit_noveny_ug: 31, c_vit_mg: 89, k_vit_ug: 102, folat_ug: 63, kalium_mg: 316, magnezium_mg: 21, kalcium_mg: 47, vas_mg: 0.73 }),
+    qItem('avokado', 'Avokádó', 'avokado', 0.74, [160, 2.0, 14.7, 2.1, 8.5, 0.7, 6.7], { c_vit_mg: 10, e_vit_mg: 2.1, k_vit_ug: 21, b6_mg: 0.26, folat_ug: 81, kalium_mg: 485, magnezium_mg: 29 }),
+  ],
+  sn: [
+    qItem('rizsszelet', 'Puffasztott rizsszelet (SPAR free from)', 'rizsszelet', 1, [383, 8.1, 2.6, 0.5, 81, 0.6, 1.4], { b3_mg: 4.5, folat_ug: 15, magnezium_mg: 80, foszfor_mg: 220, kalium_mg: 180, vas_mg: 1, cink_mg: 1.8, mangan_mg: 2.2, szelen_ug: 15 }, { db_g: 7.5, so_g: 0.02, hozzaadott_cukor_g: 0 }),
+    qItem('tejcsoki', 'Lidl tejcsoki', 'csoki', 1, [534, 7.0, 30.2, 18.4, 57.7, 56.3, 1.9], { a_vit_ug: 50, b2_mg: 0.3, b12_ug: 0.7, kalcium_mg: 190, magnezium_mg: 63, foszfor_mg: 208, kalium_mg: 372, vas_mg: 2.3, cink_mg: 2.3 }, { db_g: 4.175, egyseg: 'kocka', so_g: 0.37, hozzaadott_cukor_g: 50 }),
+    qItem('zabrudi', 'Cornexi Zabrudi csokis', 'zabszelet', 1, [422, 5.1, 16, 9.7, 62, 22, 4.8], { magnezium_mg: 83, foszfor_mg: 200, kalium_mg: 300, vas_mg: 3, cink_mg: 2, mangan_mg: 2 }, { db_g: 30, so_g: 0.09, hozzaadott_cukor_g: 22 }),
+    qItem('riceup-malna', 'RiceUp kollagénszelet málna', 'malnaszelet', 1, [425, 30, 18.1, 8.2, 35.4, 1, 6], { kalcium_mg: 360, foszfor_mg: 280, magnezium_mg: 50, kalium_mg: 240, vas_mg: 1.6, cink_mg: 1.6 }, { db_g: 50, so_g: 0.46, hozzaadott_cukor_g: 0 }),
+  ],
+};
 const UI_KEY = 'kajanaplo_ui';   // eszközszintű UI-állapot (pl. kiegészítő panel nyitva)
 const MICRO_ALIAS = { b9_ug: 'folat_ug' };   // régi kulcs → új kulcs
 const MICRO_LABEL = {
   c_vit_mg: 'C-vitamin', d_vit_ug: 'D-vitamin', e_vit_mg: 'E-vitamin', k_vit_ug: 'K-vitamin',
-  a_vit_ug: 'A-vitamin', b1_mg: 'B1 (tiamin)', b2_mg: 'B2 (riboflavin)', b3_mg: 'B3 (niacin)',
+  a_vit_ug: 'A-vitamin', a_vit_noveny_ug: 'A-vitamin (növényi, béta-karotin)', b1_mg: 'B1 (tiamin)', b2_mg: 'B2 (riboflavin)', b3_mg: 'B3 (niacin)',
   b5_mg: 'B5 (pantoténsav)', b6_mg: 'B6', folat_ug: 'Folát (B9)', b12_ug: 'B12', kolin_mg: 'Kolin',
   kalcium_mg: 'Kalcium', kalium_mg: 'Kálium', magnezium_mg: 'Magnézium', vas_mg: 'Vas', cink_mg: 'Cink',
   natrium_mg: 'Nátrium', rez_mg: 'Réz', mangan_mg: 'Mangán',
@@ -662,6 +732,24 @@ function normalizeSupp(o) {
   if (o.mikro && typeof o.mikro === 'object') for (const [k0, v] of Object.entries(o.mikro)) { const k = MICRO_ALIAS[k0] || k0; s.mikro[k] = num(v); }
   return s;
 }
+function normalizeQuick(o, kind) {
+  if (!o || typeof o !== 'object') return null;
+  const nev = String(o.nev ?? '').trim().slice(0, 60);
+  if (!nev) return null;
+  const q = { id: String(o.id || newId()), nev };
+  q.ikon = /^[a-z0-9_]{1,30}$/.test(o.ikon || '') ? o.ikon : (kind === 'sn' ? 't_szelet' : 't_kerek');   // ismeretlen név → tányér ikon
+  if (/^#[0-9a-f]{6}$/i.test(o.szin || '')) q.szin = o.szin;
+  const eh = num(o.eheto); q.eheto = kind === 'gy' && eh > 0 && eh <= 1 ? eh : 1;
+  if (kind === 'sn') {
+    const dg = num(o.db_g); if (dg > 0) q.db_g = dg;
+    const u = String(o.egyseg ?? '').trim().slice(0, 12); if (u) q.egyseg = u;
+  }
+  for (const f of FIELDS) q[f.k] = Math.max(0, num(o[f.k]));
+  q.hozzaadott_cukor_g = kind === 'gy' ? 0 : Math.max(0, num(o.hozzaadott_cukor_g));
+  q.mikro = {};
+  if (o.mikro && typeof o.mikro === 'object') for (const [k0, v] of Object.entries(o.mikro)) { const k = MICRO_ALIAS[k0] || k0; q.mikro[k] = num(v); }
+  return q;
+}
 function normalizeState(s) {
   s = s && typeof s === 'object' ? s : {};
   const st = {
@@ -677,6 +765,9 @@ function normalizeState(s) {
   st.supplements = Array.isArray(s.supplements)
     ? s.supplements.map(normalizeSupp).filter(Boolean)
     : (SUPP_DEFAULT_LISTS[plain(st.profile.name).trim()] || []).map(k => normalizeSupp(SUPP_PRESETS[k]));
+  const qs = s.quick && typeof s.quick === 'object' ? s.quick : {};
+  st.quick = {};
+  for (const kind of ['gy', 'sn']) st.quick[kind] = (Array.isArray(qs[kind]) ? qs[kind] : Q_DEFAULTS[kind]).map(o => normalizeQuick(o, kind)).filter(Boolean);
   return st;
 }
 // Az aktív (vagy megadott) profil mentése; a profillistában a nevet is szinkronban tartja.
@@ -709,6 +800,8 @@ function normalizeEntry(o) {
   if (/^[A-E]$/.test(ns)) e.nutriscore = ns;
   if (o.kieg != null && String(o.kieg).trim()) e.kieg = String(o.kieg).trim();   // melyik kiegészítő gyorsgombhoz tartozik
   if (isNum(o.adag) && num(o.adag) > 0) e.adag = num(o.adag);                   // hány adagegység
+  if (o.gyors != null && String(o.gyors).trim()) e.gyors = String(o.gyors).trim(); // gyümölcs/snack gyorsgomb id
+  if (isNum(o.eheto_g) && num(o.eheto_g) > 0) e.eheto_g = num(o.eheto_g);       // ténylegesen megevett (ehető) gramm
   return e;
 }
 
@@ -717,7 +810,7 @@ function normalizeEntry(o) {
 function scoreEntry(e, r = state.scoreRules) {
   const reasons = [];
   let calc = null;
-  const supp = e.kcal < r.minKcal;
+  const supp = e.kcal < r.minKcal && !(e.gyors && e.kcal > 0);   // gyümölcs/snack kis adag is értékelődik
   if (!supp) {
     const per = v => v / e.kcal * 100;
     calc = 0;
@@ -752,6 +845,8 @@ function scoreTipHTML(e) {
 
 /* ---------- Pixel ikonok ---------- */
 const PIX = {"pal": {"k": "#1d1a1f", "w": "#f4f1ea", "g": "#b9b4a8", "G": "#7d7a74", "y": "#f6d65b", "Y": "#d9a93a", "o": "#e98a3c", "O": "#b5582a", "b": "#8a5a32", "B": "#5c3a1f", "r": "#e0524a", "R": "#9c2f2f", "p": "#f2a7a0", "P": "#d9776f", "n": "#6cc25a", "N": "#2f7d3a", "u": "#6fb3f2", "U": "#3a6fb0", "c": "#f3e2c0", "s": "#a9cfe0", "S": "#6d97ad", "m": "#c9a06a"}, "sprites": {"csirke": ".......................................kkkkk.........kkooyookk......koooyoooook.....kooooooooOk.....kooooooooOk.....kOooooooOOk......kOOooOOOk......kgkOOOOkk......kwgkkkkk.......kwwk...........kwwgk..........kwwgk...........kwgk.............kk.............", "hal": "......................................................................kkkkk.........kksssssk..kk...ksssssssskkUk..kswkssssssskUk..kssssssssssUUk..kwwwwwwwssskUk...kwwwwwwsk..kk....kkwwwwwkk.........kkkkk.....................................................", "marha": ".....................................kkkkkk........kkrrrrrrkk.....krrrRrrrrrrk...krrrrrrrrrrrrk..krrRrrrwwrrrrk..krrrrrrwwwrrrk..krrrrrrwwrrRrk..krcrrrrrrrrrrk...kcrrrRrrrrrck...kccrrrrrrcck.....kkccccccck........kkkkkkk....................................", "sertes": "....................................................kkkkkkk.......kkpppppppkk....kpppPpppppppk..kppppppppppppck.kpppppppPppppck.kppPppppppppcckk.kppppppppccckwk..kkpppppcckkwwk....kkkkkkkk.kk.................................................................", "rantott": ".....................................................kkkkkk........kkyYyyyykk.....kyyyyyYyyyyk...kyyYyyyyyyYyyk..kyyyyyyYyyyyyk..kYyyyYyyyyyYyk...kyyyyyyyYyyk.....kkyyYyyykk..k.....kkkkkk..kyk.............kyk..............k.................................", "kolbasz": "..........................................................kkk............kOOOk..........kOoOOk.........kOoOOk.........kOoOOk.........kOoOOk.........kOoOOk.........kOoOOk.........kOoOOk..........kOOOk............kkk..........................................", "tojas": ".....................................kkkkk.........kkwwwwwkk......kwwwwwwwwwk....kwwwwwwwwwwwk...kwwwkkkkwwwwwk.kwwwkyyyykwwwwk.kwwkyyyyyykwwwk.kwwkyywyyykwwwk..kwkyyyyyykwwk...kwwkyyyykwwwk....kwwkkkkwwkk......kkwwwwkk..........kkkk.......................", "rizs": ".....................................................kkkkkk........kkwwgwwwkk.....kwwwwwwgwwwk...kwgwwwwwwwwgwk.kkkkkkkkkkkkkkkkkuuuuuuuuuuuuuuk.kuUuuUuuUuuUuk..kuuuuuuuuuuuuk...kuuuuuuuuuuk.....kkUUUUUUkk........kkkkkk.....................................", "krumpli": ".....................................................................kkkkkk........kkmmmmmmkk.....kmmmBmmmmmmk...kmmmmmmmmBmmmk..kmBmmmmmmmmmmk..kmmmmmmBmmmmbk...kmmmmmmmmmbk.....kkbbbbbbkk........kkkkkk.....................................................", "hasab": "...................ky.kyk.yk.......kyykyykyk.......kyykyykyyk.....kkyykyykyykk....krrrrrrrrrrk....krrrrrrrrrrk....krrrwwwwrrrk....krrwrrrrwrrk....krrrwwwwrrrk.....krrrrrrrrk......krrrrrrrrk......kRRRRRRRRk.......kkkkkkkk....................................", "teszta": "....................................................kkkkkkkk......kkyYyyYyyykk...kyyYyyyYyYyyyk..kyYrrYyyrryYyk.kkkkkkkkkkkkkkkkkwwwwwwwwwwwwwwk.kwwwwwwwwwwwwk..kgwwwwwwwwwwgk...kgwwwwwwwwgk.....kkggggggkk........kkkkkk.....................................", "kenyer": ".....................................................kkkkkk........kkbbbbbbkk.....kbbcbbbbcbbk...kbbbbcbbcbbbbk..kbcccccccccbbk.kbbccccccccccbbkkbccccccccccccbkkbccccccccccccbk.kbbccccccccbbk...kkbbbbbbbbkk......kkkkkkkk....................................", "salata": ".......................................kk............kknnkk........kknNnnNnkk.....knnNnnrnNnnk...knNnnnrrnnnNnk.kkkkkkkkkkkkkkkkkwwwwwwwwwwwwwwk.kwwwwwwwwwwwwk..kgwwwwwwwwwwgk...kgwwwwwwwwgk.....kkggggggkk........kkkkkk.....................................", "banan": "..............................k..............kBk............kyk............kyyk...........kyyYk..........kyyyYk.........kyyyYk.........kyyyYk....kk...kyyyYk....kBYkkkyyyYYk.....kYYyyyyYYk.......kYYYYYYk.........kkkkkk.......................................", "alma": "........................kk.............kBk.kk..........kBkknNk......kkkkBkkkk......krrrrkrrrrk....krwrrrrrrrrRk...krwrrrrrrrrRk...krrrrrrrrrrRk...krrrrrrrrrRRk...krrrrrrrrrRRk....krrrrrrrRRk.....kRrrrrrRRRk......kkRkkRRkk........kk..kk.....................", "tej": ".....................kkkkkk..........kuuuuk.........kuuuuuuk.......kwwwwwwwwk......kwwwwwwwwk......kuuuuuuuuk......kuwwwwwwuk......kuwUUUUwuk......kuwUwwUwuk......kuwUUUUwuk......kuwwwwwwuk......kuuuuuuuuk......kUUUUUUUUk......kkkkkkkkkk...................", "joghurt": "...................................................kkkkkkkkkk.....kggggggggggk....kkkkkkkkkkkk.....kwwwwwwwwk......kwppwwppwk......kwwwwwwwwk......kuuuuuuuuk.......kwwwwwwk........kwwwwwwk........kggggggk.........kkkkkk.....................................", "sajt": "..........................................................................kk............kkyyk.........kkyyyyyk......kkyyyyyyyyk...kkyyyyyyyyyyk..kkkkkkkkkkkkkk..kyyYyyyyyyyYyk..kyyyyyyYyyyyyk..kyYyyyyyyyyyyk..kYYYYYYYYYYYYk..kkkkkkkkkkkkkk.................", "kave": ".....................k..k.............k..k...........k..k.........................kkkkkkkkkk......kBBBBBBBBkkk....kwwwwwwwwk.k....kwwwwwwwwk.k....kwwwwwwwwkk......kwwwwwwk.........kkkkkk.......kkkkkkkkkkkkk....kgggggggggk......kkkkkkkkk....................", "whey": ".....................kkkkkk...........kGGk..........kkkkkkkk.......kggggggggk......kGGGGGGGGk......kwwwwwwwwk......kwwwwwwwwk......kwkkwwkkwk......kwkwkkwkwk......kwkwwwwkwk......kwwwwwwwwk......kwwwwwwwwk......kggggggggk.......kkkkkkkk....................", "pirula": ".........................................................kkkk...........kuuuuk.........kuwuuuuk.......kuwuuuuuk......kkuuuuuuk......kwkkuuuuk......kwwwwkkkk......kwwwwwwk........kwwwwwk.........kgwwwk...........kkkk.........................................", "rizsszelet": "....................................................kkkkkkkk......kkcwcmcwcckk...kcmcwccmcwcmck..kccwcmccwcmcck..kmccwcmcwcmcck..kccmcwcccmcwck..kcwcmccwcmcwck..kmccwcmcwcccmk...kkcmcwcmcwkk......kkkkkkkk....................................................", "tanyer": "....................................kkkkkkkk......kkggggggggkk...kggwwwwwwwwggk..kgwwggggggwwgk.kgwwgwwwwwwgwwgkkgwgwwwwwwwwgwgkkgwgwwwwwwwwgwgkkgwwgwwwwwwgwwgk.kgwwggggggwwgk..kggwwwwwwwwggk...kkggggggggkk......kkkkkkkk...................................."}};
+Object.assign(PIX.pal, QPIX.pal);
+for (const [k, v] of Object.entries(QPIX.sprites)) if (!k.startsWith('t_')) PIX.sprites[k] = v;   // a menü-ikonokhoz is
 const ICON_RULES = {
   // önálló tételek (elsőbbséget élveznek)
   solo: [
@@ -1010,8 +1105,11 @@ function renderSummary(t, list) {
 
 function renderMicro(m, ms = {}) {
   const REF = microRef();
+  const plantA = m.a_vit_noveny_ug || 0;
+  m = { ...m, a_vit_ug: (m.a_vit_ug || 0) + plantA };   // növényi A-vit: összegbe igen, UL-be nem
+  delete m.a_vit_noveny_ug;
   const keys = [...Object.keys(REF), ...Object.keys(m).filter(k => !(k in REF)).sort()];
-  $('microNote').textContent = `Referenciaérték: felnőtt ${state.profile.sex === 'f' ? 'nő' : 'férfi'}. „max” = ennél ne legyen több; „UL” = tolerálható felső határ (felette piros). A magnézium UL-je csak a kiegészítőkből (${fmt(state.scoreRules.minKcal, 0)} kcal alatti tételekből) számít. Ahol nincs referencia, csak az összeg látszik.`;
+  $('microNote').textContent = `Referenciaérték: felnőtt ${state.profile.sex === 'f' ? 'nő' : 'férfi'}. „max” = ennél ne legyen több; „UL” = tolerálható felső határ (felette piros). A magnézium UL-je csak a kiegészítőkből (${fmt(state.scoreRules.minKcal, 0)} kcal alatti tételekből) számít; az A-vitamin összegébe a növényi (béta-karotin) is beleszámít, az UL-be csak az állati/kiegészítő. Ahol nincs referencia, csak az összeg látszik.`;
   $('micro').innerHTML = keys.map(k => {
     const v = m[k] || 0, u = unitOf(k), r = REF[k];
     if (r && typeof r === 'object' && r.max) {   // felső korlát (pl. nátrium)
@@ -1026,14 +1124,14 @@ function renderMicro(m, ms = {}) {
     const ref = r && typeof r === 'object' ? r.ref : r, ul = r && typeof r === 'object' ? r.ul : null;
     if (ref) {
       const pct = (v / ref) * 100;
-      const ulBase = r.ulSupp ? (ms[k] || 0) : v;    // UL-hez viszonyított mennyiség
+      const ulBase = r.ulSupp ? (ms[k] || 0) : k === 'a_vit_ug' ? v - plantA : v;    // UL-hez viszonyított mennyiség
       const overUl = ul && ulBase > ul;
       const cls = overUl ? 'over' : pct >= 100 ? 'done' : '';
-      const ulTxt = ul ? ` · UL ${fmt(ul, 0)}${r.ulSupp ? ` (kiegészítőből: ${fmt(ulBase, 0)})` : ''}` : '';
+      const ulTxt = ul ? ` · UL ${fmt(ul, 0)}${r.ulSupp ? ` (kiegészítőből: ${fmt(ulBase, 0)})` : k === 'a_vit_ug' && plantA > 0 ? ` (állati/kieg.: ${fmt(ulBase, 0)}, növényi: ${fmt(plantA, 0)})` : ''}` : '';
       return `<div>
         <div class="bar-head"><span>${esc(microLabel(k))}</span><span class="val">${fmt(v, 2)} ${u} <span class="muted">/ ${fmt(ref, 2)} · ${fmt(pct, 0)}%${ulTxt}</span></span></div>
         <div class="bar"><i class="${cls}" style="width:${overUl ? 100 : Math.min(100, pct)}%"></i></div>
-        ${overUl ? `<div class="rem over">felső határ (UL) felett${r.ulSupp ? ' kiegészítőből' : ''}: +${fmt(ulBase - ul, 1)} ${u}</div>` : ''}
+        ${overUl ? `<div class="rem over">felső határ (UL) felett${r.ulSupp ? ' kiegészítőből' : k === 'a_vit_ug' ? ' (állati/kiegészítő A-vitaminból)' : ''}: +${fmt(ulBase - ul, 1)} ${u}</div>` : ''}
       </div>`;
     }
     return `<div><div class="bar-head"><span>${esc(microLabel(k))}</span><span class="val">${fmt(v, 2)} ${u} <span class="muted">(nincs ref.)</span></span></div></div>`;
@@ -1108,6 +1206,7 @@ function switchProfile(id) {
   idx.active = id; saveIndex();
   state = loadProfile(id);
   suppDraft = null; $('suppEditor').classList.add('hidden');
+  qDraft = null; $('qEditor').classList.add('hidden'); closeQPop();
   hideTip();
   ['addMsg', 'goalsMsg', 'profileMsg', 'wMsg'].forEach(k => setMsg($(k), ''));
   renderAll();
@@ -1461,7 +1560,7 @@ let ui = (() => { try { return JSON.parse(localStorage.getItem(UI_KEY)) || {}; }
 const saveUi = () => { try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) { /* nem kritikus */ } };
 let suppDraft = null;            // szerkesztés alatt álló lista (null = nincs szerkesztés)
 const suppOpenDetails = new Set();
-const isSuppEntry = e => e.kcal < state.scoreRules.minKcal;   // „kiegészítő” = ugyanaz a határ, mint a cut értékelésnél
+const isSuppEntry = e => e.kcal < state.scoreRules.minKcal && !e.gyors;   // „kiegészítő” = ugyanaz a határ, mint a cut értékelésnél
 function suppMicros(list) {
   const m = {};
   for (const e of list) if (isSuppEntry(e)) for (const [k, v] of Object.entries(e.mikro || {})) m[k] = (m[k] || 0) + v;
@@ -1478,10 +1577,15 @@ function suppTakenToday() {
 function renderSuppChips() {
   const open = !!ui.suppOpen;
   const tg = $('suppToggle');
-  tg.textContent = `💊 Kiegészítők ${open ? '▴' : '▾'}`;
+  tg.textContent = `⚡ Gyorsgombok ${open ? '▴' : '▾'}`;
   tg.setAttribute('aria-expanded', String(open));
   $('suppPanel').classList.toggle('hidden', !open);
-  if (!open) return;
+  if (!open) { closeQPop(); return; }
+  const tab = ['gy', 'sn'].includes(ui.qTab) ? ui.qTab : 'kieg';
+  $('qTabs').querySelectorAll('button').forEach(b => { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
+  $('tabKieg').classList.toggle('hidden', tab !== 'kieg');
+  $('tabQuick').classList.toggle('hidden', tab === 'kieg');
+  if (tab !== 'kieg') { renderQuickGrid(tab); return; }
   const taken = suppTakenToday();
   const chips = state.supplements.map(s => {
     const q = taken[s.id];
@@ -1650,6 +1754,263 @@ function saveSuppEditor() {
   save();
   closeSuppEditor();
   showToast('Kiegészítő-lista elmentve.');
+}
+
+/* ---------- Gyümölcs & zöldség / Snackek gyorsgombok ---------- */
+let qDraft = null;               // { kind, pid, items } — szerkesztés alatt álló lista
+let qPopFor = null;              // { kind, id, unit }
+const qOpenDetails = new Set();
+function shade(hex, f) {
+  const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v * f));
+  return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+}
+// 16×16 pixel-art → inline SVG (vízszintes futamok összevonva), 2× nagyítva
+const svgCache = {};
+function pixSVG(key, color) {
+  const ck = key + '|' + (color || '');
+  if (svgCache[ck]) return svgCache[ck];
+  const spr = QPIX.sprites[key] || PIX.sprites[key] || PIX.sprites.tanyer;
+  const main = color || '#e0524a', pal = { ...PIX.pal, x: main, X: shade(main, 0.65) };
+  let r = '';
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16;) {
+    const ch = spr[y * 16 + x]; let w = 1;
+    if (ch === '.') { x++; continue; }
+    while (x + w < 16 && spr[y * 16 + x + w] === ch) w++;
+    r += `<rect x="${x}" y="${y}" width="${w}" height="1" fill="${pal[ch]}"/>`;
+    x += w;
+  }
+  return (svgCache[ck] = `<svg viewBox="0 0 16 16" width="32" height="32" shape-rendering="crispEdges" aria-hidden="true">${r}</svg>`);
+}
+const qIcon = it => pixSVG(it.ikon, it.szin);
+const qList = kind => state.quick[kind] || [];
+const qFind = (kind, id) => qList(kind).find(x => x.id === id);
+const qLastKey = (kind, id) => `${idx.active}:${kind}:${id}`;
+function qTakenToday() {
+  const today = todayStr(), out = {};
+  for (const e of state.entries) if (e.datum === today && e.gyors) out[e.gyors] = (out[e.gyors] || 0) + 1;
+  return out;
+}
+function renderQuickGrid(kind) {
+  if (qDraft && (qDraft.kind !== kind || qDraft.pid !== idx.active)) closeQEditor(true);
+  const taken = qTakenToday();
+  $('qGrid').innerHTML = qList(kind).map(it => {
+    const n = taken[kind + ':' + it.id];
+    return `<button type="button" class="qbtn${n ? ' taken' : ''}" data-qid="${esc(it.id)}" title="${esc(it.nev)}${n ? ` · ma ×${n}` : ''}">${n ? `<i class="tk">✓${n > 1 ? n : ''}</i>` : ''}${qIcon(it)}<span>${esc(it.nev)}</span></button>`;
+  }).join('') + `<button type="button" class="qbtn edit" id="qEditBtn">${qDraft ? '✕ Bezár' : '✎ Lista szerkesztése'}</button>` +
+    (qList(kind).length ? '' : `<div class="supp-hint" style="flex-basis:100%">Üres lista — a „Lista szerkesztése” gombbal adhatsz hozzá tételt.</div>`);
+  if (qDraft) renderQEditor();
+}
+
+// Számolás: ehető gramm és a hozzáadandó tétel
+function qCalc(kind, it, val, unit) {
+  const v = num(val);
+  if (!(v > 0)) return null;
+  let brutto = v, g;
+  if (kind === 'sn') g = unit === 'db' ? v * (it.db_g || 0) : v;
+  else g = v * it.eheto;
+  if (!(g > 0)) return null;
+  return { v, brutto, g, kcal: it.kcal * g / 100 };
+}
+function qPreviewText(kind, it, c, unit) {
+  if (!c) return kind === 'gy' ? `Héjas (bruttó) gramm · ehető arány: ${fmt(it.eheto * 100, 0)}%` : (unit === 'db' ? `1 ${it.egyseg || 'db'} = ${fmt(it.db_g, 2)} g` : 'gramm');
+  if (kind === 'gy') return `<b>${fmt(c.brutto, 0)} g</b> → ~${fmt(c.g, 0)} g ehető → <b>${fmt(c.kcal, 0)} kcal</b>`;
+  return unit === 'db' ? `<b>${fmt(c.v, 2)} ${esc(it.egyseg || 'db')}</b> = ${fmt(c.g, 1)} g → <b>${fmt(c.kcal, 0)} kcal</b>` : `<b>${fmt(c.g, 1)} g</b> → <b>${fmt(c.kcal, 0)} kcal</b>`;
+}
+function openQPop(kind, id, anchor) {
+  const it = qFind(kind, id); if (!it) return;
+  const last = ui.qLast?.[qLastKey(kind, id)] || {};
+  const unit = kind === 'sn' ? (it.db_g ? (last.u === 'g' ? 'g' : 'db') : 'g') : 'g';
+  qPopFor = { kind, id, unit };
+  const pop = $('qPop');
+  pop.innerHTML = `
+    <div class="qh">${qIcon(it)}<span>${esc(it.nev)}</span><button type="button" class="small x" data-qp="close" title="Bezárás" aria-label="Bezárás">✕</button></div>
+    <div class="qin">
+      <input type="text" id="qVal" inputmode="decimal" enterkeyhint="done" autocomplete="off" aria-label="Mennyiség" placeholder="${kind === 'gy' ? 'bruttó g' : unit}" value="${last.v != null ? esc(String(last.v).replace('.', ',')) : ''}">
+      ${kind === 'sn' && it.db_g ? `<div class="seg" id="qUnit"><button type="button" data-u="db">${esc(it.egyseg || 'db')}</button><button type="button" data-u="g">g</button></div>` : `<span class="muted">g</span>`}
+      <button type="button" class="primary" data-qp="ok">OK</button>
+    </div>
+    <div class="qprev" id="qPrev"></div>`;
+  pop.hidden = false;
+  // Pozíció: a gomb alá, a panelen belül maradva
+  const panel = $('suppPanel'), pr = panel.getBoundingClientRect(), ar = anchor.getBoundingClientRect();
+  const w = pop.offsetWidth;
+  pop.style.left = Math.max(4, Math.min(ar.left - pr.left + ar.width / 2 - w / 2, pr.width - w - 4)) + 'px';
+  pop.style.top = (ar.bottom - pr.top + 4) + 'px';
+  updateQPop();
+  const inp = $('qVal');
+  inp.focus({ preventScroll: true }); inp.select();
+  setTimeout(() => pop.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 250);   // mobilon a billentyűzet megjelenése után
+}
+function updateQPop() {
+  if (!qPopFor) return;
+  const { kind, id, unit } = qPopFor, it = qFind(kind, id); if (!it) return closeQPop();
+  $('qUnit')?.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.u === unit));
+  $('qPrev').innerHTML = qPreviewText(kind, it, qCalc(kind, it, $('qVal').value, unit), unit);
+}
+function closeQPop() { const p = $('qPop'); if (p) { p.hidden = true; p.innerHTML = ''; } qPopFor = null; }
+function confirmQPop() {
+  if (!qPopFor) return;
+  const { kind, id, unit } = qPopFor, it = qFind(kind, id); if (!it) return closeQPop();
+  const raw = $('qVal').value, c = qCalc(kind, it, raw, unit);
+  if (!c || c.g > 5000) { $('qVal').focus(); $('qPrev').innerHTML = '<span class="bad">Adj meg egy pozitív számot.</span>'; return; }
+  ui.qLast = ui.qLast || {}; ui.qLast[qLastKey(kind, id)] = { v: c.v, u: unit }; saveUi();
+  closeQPop();
+  addQuick(kind, it, c, unit);
+}
+function addQuick(kind, it, c, unit) {
+  const now = new Date(), d = ymd(now), f = c.g / 100;
+  const nev = kind === 'gy' ? `${it.nev} (${fmt(c.brutto, 0)} g, ~${fmt(c.g, 0)} g ehető)`
+    : unit === 'db' ? `${it.nev} ${fmt(c.v, 2)} ${it.egyseg || 'db'} (${fmt(c.g, 1)} g)` : `${it.nev} (${fmt(c.g, 1)} g)`;
+  const raw = {
+    id: `${d}-g-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`,
+    datum: d, ido: `${pad(now.getHours())}:${pad(now.getMinutes())}`, nev,
+    gyors: `${kind}:${it.id}`, eheto_g: round2(c.g), mikro: {},
+  };
+  for (const fl of FIELDS) raw[fl.k] = round2((it[fl.k] || 0) * f);
+  raw.hozzaadott_cukor_g = round2((it.hozzaadott_cukor_g || 0) * f);
+  for (const [k, v] of Object.entries(it.mikro)) raw.mikro[k] = Math.round(v * f * 1000) / 1000;
+  if (PIX.sprites[it.ikon]) raw.ikon = it.ikon;
+  const e = normalizeEntry(raw);
+  state.entries.push(e);
+  save(); renderAll();
+  showToast(`✓ ${e.nev} — ${fmt(e.kcal, 0)} kcal, ma ${e.ido}${selDate !== d ? ' (a mai napra)' : ''}`, { pid: idx.active, eid: e.id });
+}
+
+$('qTabs').addEventListener('click', e => {
+  const b = e.target.closest('button[data-tab]'); if (!b) return;
+  closeQPop(); ui.qTab = b.dataset.tab; saveUi(); renderSuppChips();
+});
+$('qGrid').addEventListener('click', e => {
+  const kind = ui.qTab;
+  if (e.target.closest('#qEditBtn')) { closeQPop(); qDraft ? closeQEditor() : openQEditor(kind); return; }
+  const b = e.target.closest('.qbtn[data-qid]'); if (!b) return;
+  if (qPopFor && qPopFor.id === b.dataset.qid && qPopFor.kind === kind) { closeQPop(); return; }
+  openQPop(kind, b.dataset.qid, b);
+});
+$('qPop').addEventListener('input', e => { if (e.target.id === 'qVal') updateQPop(); });
+$('qPop').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); confirmQPop(); }
+  else if (e.key === 'Escape') { e.preventDefault(); closeQPop(); }
+});
+$('qPop').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.u) { qPopFor.unit = b.dataset.u; updateQPop(); $('qVal').focus(); return; }
+  if (b.dataset.qp === 'ok') confirmQPop();
+  else if (b.dataset.qp === 'close') closeQPop();
+});
+document.addEventListener('pointerdown', e => { if (qPopFor && !e.target.closest('#qPop, .qbtn[data-qid]')) closeQPop(); });
+
+/* Gyümölcs / snack lista-szerkesztő */
+function openQEditor(kind) {
+  qDraft = { kind, pid: idx.active, items: qList(kind).map(it => ({ ...clone(it), _k: ++draftKey, mikroText: JSON.stringify(it.mikro) })) };
+  qOpenDetails.clear();
+  renderQuickGrid(kind);
+}
+function closeQEditor(silent) {
+  qDraft = null; $('qEditor').classList.add('hidden'); $('qEditor').innerHTML = '';
+  if (!silent) renderSuppChips();
+}
+function renderQEditor() {
+  const ed = $('qEditor'), kind = qDraft.kind, gy = kind === 'gy';
+  ed.classList.remove('hidden');
+  const numIn = (k, v) => `<input type="number" inputmode="decimal" step="any" min="0" data-f="${k}" value="${v ?? ''}">`;
+  const spriteOpts = cur => {
+    const builtin = [...new Set([...Q_DEFAULTS.gy, ...Q_DEFAULTS.sn].map(x => x.ikon))];
+    return `<optgroup label="Sablon (színezhető)">${Object.entries(Q_TEMPLATES).map(([k, l]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${l}</option>`).join('')}</optgroup>
+      <optgroup label="Kész ikon">${builtin.map(k => `<option value="${k}" ${k === cur ? 'selected' : ''}>${k}</option>`).join('')}</optgroup>`;
+  };
+  ed.innerHTML = qDraft.items.map((it, i) => {
+    const tpl = it.ikon in Q_TEMPLATES;
+    return `
+    <div class="se-row" data-i="${i}">
+      <div class="se-main">
+        <button type="button" class="small" data-act="up" title="Feljebb" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button type="button" class="small" data-act="down" title="Lejjebb" ${i === qDraft.items.length - 1 ? 'disabled' : ''}>↓</button>
+        <span class="qico">${pixSVG(it.ikon, it.szin)}</span>
+        <input type="text" data-f="nev" value="${esc(it.nev)}" placeholder="Név" maxlength="60" aria-label="Név">
+        ${gy ? `<label>ehető arány <input type="number" inputmode="decimal" step="0.01" min="0.01" max="1" data-f="eheto" value="${it.eheto ?? 1}"></label>`
+             : `<label>1 db = <input type="number" inputmode="decimal" step="any" min="0" data-f="db_g" value="${it.db_g ?? ''}"> g</label>
+                <label>egység <input type="text" data-f="egyseg" value="${esc(it.egyseg || '')}" placeholder="db" maxlength="12" style="width:64px"></label>`}
+        <button type="button" class="del" data-act="del" title="Törlés">✕</button>
+      </div>
+      <div class="se-main" style="margin-top:6px">
+        <label>ikon <select data-f="ikon">${spriteOpts(it.ikon)}</select></label>
+        ${tpl ? `<span class="swatches">${Q_COLORS.map(c => `<button type="button" data-act="color" data-c="${c}" class="${(it.szin || Q_COLORS[0]) === c ? 'on' : ''}" style="background:${c}" title="${c}" aria-label="Szín ${c}"></button>`).join('')}</span>` : ''}
+      </div>
+      <details data-k="${it._k}" ${qOpenDetails.has(it._k) ? 'open' : ''}>
+        <summary>Tápérték 100 g ehető részre — kcal ${fmt(num(it.kcal), 1)}, mikro: ${Object.keys(safeParse(it.mikroText) || {}).length} db</summary>
+        <div class="goals-grid" style="margin-top:6px">
+          ${FIELDS.map(f => `<label class="gf">${f.l} [${f.u}] ${numIn(f.k, it[f.k])}</label>`).join('')}
+          ${gy ? '' : `<label class="gf">Hozzáadott cukor [g] ${numIn('hozzaadott_cukor_g', it.hozzaadott_cukor_g)}</label>`}
+        </div>
+        <label class="gf" style="margin-top:6px">Mikro (JSON, 100 g-ra), pl. {"c_vit_mg":53,"a_vit_noveny_ug":11}
+          <textarea data-f="mikroText" spellcheck="false">${esc(it.mikroText)}</textarea></label>
+      </details>
+    </div>`;
+  }).join('') + `
+    <div class="row">
+      <button type="button" id="qeAdd">＋ Új tétel</button>
+      <span class="sp" style="flex:1"></span>
+      <button type="button" id="qeReset" title="Alapértelmezett lista visszaállítása">Alaplista</button>
+      <button type="button" id="qeCancel">Mégse</button>
+      <button type="button" class="primary" id="qeSave">Mentés</button>
+    </div>
+    <div class="msg" id="qeMsg"></div>`;
+}
+function readQEditor() {
+  $('qEditor').querySelectorAll('.se-row').forEach(row => {
+    const it = qDraft.items[+row.dataset.i];
+    row.querySelectorAll('[data-f]').forEach(inp => { it[inp.dataset.f] = inp.value; });
+    const det = row.querySelector('details');
+    if (det.open) qOpenDetails.add(it._k); else qOpenDetails.delete(it._k);
+  });
+}
+$('qEditor').addEventListener('change', e => {
+  if (!qDraft || e.target.dataset.f !== 'ikon') return;
+  readQEditor(); renderQEditor();
+});
+$('qEditor').addEventListener('click', e => {
+  if (!qDraft) return;
+  const b = e.target.closest('button'); if (!b) return;
+  readQEditor();
+  const items = qDraft.items, row = b.closest('.se-row'), i = row ? +row.dataset.i : -1;
+  if (b.dataset.act === 'up' && i > 0) [items[i - 1], items[i]] = [items[i], items[i - 1]];
+  else if (b.dataset.act === 'down' && i < items.length - 1) [items[i + 1], items[i]] = [items[i], items[i + 1]];
+  else if (b.dataset.act === 'color') items[i].szin = b.dataset.c;
+  else if (b.dataset.act === 'del') {
+    if (!confirm(`Törlöd a listából: „${items[i].nev || 'névtelen'}”? (A már bevitt tételek megmaradnak.)`)) return;
+    items.splice(i, 1);
+  } else if (b.id === 'qeAdd') {
+    const k = ++draftKey, gy = qDraft.kind === 'gy';
+    items.push({ id: newId(), nev: '', ikon: gy ? 't_kerek' : 't_szelet', szin: Q_COLORS[gy ? 0 : 7], eheto: 1, mikroText: '{}', _k: k });
+    qOpenDetails.add(k);
+  } else if (b.id === 'qeReset') {
+    if (!confirm('Visszaállítod az alapértelmezett listát? (A szerkesztés csak a „Mentés” után lesz végleges.)')) return;
+    qDraft.items = Q_DEFAULTS[qDraft.kind].map(it => ({ ...clone(it), _k: ++draftKey, mikroText: JSON.stringify(it.mikro) }));
+  } else if (b.id === 'qeCancel') { closeQEditor(); return; }
+  else if (b.id === 'qeSave') { saveQEditor(); return; }
+  else return;
+  renderQEditor();
+});
+function saveQEditor() {
+  readQEditor();
+  const kind = qDraft.kind, out = [];
+  for (const [i, it] of qDraft.items.entries()) {
+    const label = `${i + 1}. sor${it.nev ? ` („${it.nev}”)` : ''}`;
+    if (!String(it.nev).trim()) return setMsg($('qeMsg'), `${label}: add meg a nevet.`, 'err');
+    if (kind === 'gy' && !(num(it.eheto) > 0 && num(it.eheto) <= 1)) return setMsg($('qeMsg'), `${label}: az ehető arány 0 és 1 között legyen (pl. 0,65).`, 'err');
+    const mk = safeParse(String(it.mikroText || '{}').trim() || '{}');
+    if (!mk) return setMsg($('qeMsg'), `${label}: a mikro mező nem érvényes JSON objektum.`, 'err');
+    const badK = Object.entries(mk).find(([, v]) => !Number.isFinite(Number(v)));
+    if (badK) return setMsg($('qeMsg'), `${label}: a mikro „${badK[0]}” értéke nem szám.`, 'err');
+    out.push(normalizeQuick({ ...it, mikro: mk }, kind));
+  }
+  const ids = new Set();
+  for (const it of out) { while (ids.has(it.id)) it.id = newId(); ids.add(it.id); }
+  state.quick[kind] = out;
+  save();
+  closeQEditor();
+  showToast(`${kind === 'gy' ? 'Gyümölcs & zöldség' : 'Snack'} lista elmentve.`);
 }
 
 /* ---------- Export / Import ---------- */
